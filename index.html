@@ -780,25 +780,46 @@ function hitRays(w,rays,dx,dy,fwW,power){
 /* ================== 真實的手（鏡頭模式：21 個關節 1:1 同步） ================== */
 const REAL={g:null,joints:[],bones:[],palm:null,pos:null};
 const PALM_IDX=[0,5,9,13,17],TIPS=[4,8,12,16,20];
-function buildRealHand(){
-  const g=new T.Group();g.visible=false;handRig.add(g);REAL.g=g;
+const REALS={R:null,L:null};
+function makeRealHand(){
+  const r={g:new T.Group(),joints:[],bones:[],palm:null,pos:new Float32Array(21*3)};r.g.visible=false;handRig.add(r.g);
   const skin=new T.MeshLambertMaterial({color:0xf6d1a8}),sg=new T.SphereGeometry(1,12,9),cg=new T.CylinderGeometry(1,1,1,10);
-  for(let i=0;i<21;i++){const r=TIPS.includes(i)?.012:i===0?.022:.014,m=new T.Mesh(sg,skin);m.scale.setScalar(r);const o=new T.Mesh(sg,OUTL);o.scale.setScalar(1+.008/r);m.add(o);g.add(m);REAL.joints.push(m);}
-  HAND_LINKS.forEach(()=>{const r=.013,m=new T.Mesh(cg,skin);m.userData.r=r;const o=new T.Mesh(cg,OUTL);o.scale.set(1+.008/r,1,1+.008/r);m.add(o);g.add(m);REAL.bones.push(m);});
-  const pg=new T.BufferGeometry();REAL.pos=new Float32Array(21*3);pg.setAttribute('position',new T.BufferAttribute(REAL.pos,3));
-  pg.setIndex([0,1,5,1,2,5,0,5,9,0,9,13,0,13,17]);
-  REAL.palm=new T.Mesh(pg,new T.MeshBasicMaterial({color:0xefc193,side:T.DoubleSide}));REAL.palm.frustumCulled=false;g.add(REAL.palm);
-  ARM.R.fistParts=ARM.R.hand.children.filter(c=>c!==ARM.R.holder);
+  for(let i=0;i<21;i++){const rr=TIPS.includes(i)?.012:i===0?.022:.014,m=new T.Mesh(sg,skin);m.scale.setScalar(rr);const o=new T.Mesh(sg,OUTL);o.scale.setScalar(1+.008/rr);m.add(o);r.g.add(m);r.joints.push(m);}
+  HAND_LINKS.forEach(()=>{const rr=.013,m=new T.Mesh(cg,skin);m.userData.r=rr;const o=new T.Mesh(cg,OUTL);o.scale.set(1+.008/rr,1,1+.008/rr);m.add(o);r.g.add(m);r.bones.push(m);});
+  const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(r.pos,3));pg.setIndex([0,1,5,1,2,5,0,5,9,0,9,13,0,13,17]);
+  r.palm=new T.Mesh(pg,new T.MeshBasicMaterial({color:0xefc193,side:T.DoubleSide}));r.palm.frustumCulled=false;r.g.add(r.palm);
+  return r;
+}
+function buildRealHand(){
+  REALS.R=makeRealHand();REALS.L=makeRealHand();
+  [ARM.R,ARM.L].forEach(a=>a.fistParts=a.hand.children.filter(c=>c!==a.holder));
 }
 function setBone(m,a,b){const r=m.userData.r;tA.subVectors(b,a);const L=tA.length();m.position.addVectors(a,b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(Yv,tA.normalize());m.scale.set(r,Math.max(.001,L),r);}
-function drawRealHand(P){
-  P.forEach((v,i)=>{REAL.joints[i].position.copy(v);REAL.pos[i*3]=v.x;REAL.pos[i*3+1]=v.y;REAL.pos[i*3+2]=v.z;});
-  HAND_LINKS.forEach(([a,b],k)=>setBone(REAL.bones[k],P[a],P[b]));
-  REAL.palm.geometry.attributes.position.needsUpdate=true;
+function drawRealHand(P,r){
+  P.forEach((v,i)=>{r.joints[i].position.copy(v);r.pos[i*3]=v.x;r.pos[i*3+1]=v.y;r.pos[i*3+2]=v.z;});
+  HAND_LINKS.forEach(([a,b],k)=>setBone(r.bones[k],P[a],P[b]));
+  r.palm.geometry.attributes.position.needsUpdate=true;
+}
+// 每隻手各自的追蹤狀態（R＝你的右手、L＝你的左手）
+const newHS=()=>({hist:[],armed:true,punchArmed:true,cool:0,rhT:null,rh:null,seen:0,last:null});
+const HS={R:newHS(),L:newHS()};
+// 把真實的手平滑後的關節位置算出來；沒看到這隻手就回傳 null
+function realState(H,dt){
+  if(!CAM.on||!H.rhT||performance.now()-H.seen>450){H.rh=null;return null;}
+  if(!H.rh)H.rh=H.rhT.map(v=>v.clone());
+  const k=Math.min(1,dt>0?dt*22:1);H.rh.forEach((v,i)=>v.lerp(H.rhT[i],k));
+  const palm=new V3();PALM_IDX.forEach(i=>palm.add(H.rh[i]));palm.multiplyScalar(.2);
+  return {P:H.rh,palm};
+}
+function applyReal(arm,real,st){
+  real.g.visible=!!st;arm.fistParts.forEach(m=>m.visible=!st);arm.upper.visible=!st;
+  if(!st)return;
+  arm.hand.position.copy(st.palm);drawRealHand(st.P,real);
+  const P=st.P;tA.subVectors(P[0],P[9]).normalize();tC.copy(P[0]).addScaledVector(tA,.26).add(tB.set(0,-.06,.08));setLimb(arm.fore,tC,P[0]);
 }
 // 鏡頭模式的出手：手實際掃過的路徑（畫面座標 0～1）
-function camHit(pts,dx,dy,jab,power){
-  const w=curWeapon();if(!MELEE(w)||!G||G.state!=='play')return;
+function camHit(pts,dx,dy,jab,power,ww){
+  const w=ww||curWeapon();if(!MELEE(w)||!G||G.state!=='play')return;
   const rays=pts.map(([px,py])=>[clamp(px,0,1)*2-1,-(clamp(py,0,1)*2-1)]);
   if(!hitRays(w,rays,dx,dy,jab?1:.45,power))sfx('swing');
   if(!jab)CAM.slash={a:{x:pts[0][0],y:pts[0][1]},b:{x:pts[pts.length-1][0],y:pts[pts.length-1][1]},t:0};
@@ -1445,16 +1466,12 @@ function poseHands(dt){
   else if(melee){rp.set(two?.14:.24,-.33,-.44);rq.setFromUnitVectors(Yv,REST_BLADE);lp.set(-.27,-.4,-.42);}
   else{rp.set(w.id==='cannon'?.2:.18,-.32,-.45);lp.set(w.id==='cannon'?.02:-.28,-.36,-.48);}
   rp.x+=bobX;rp.y+=bobY+br;lp.x+=bobX;lp.y+=bobY-br;
-  const realOn=CAM.on&&CAM.rhT&&performance.now()-CAM.rhSeen<450;
-  let palm=null;
-  if(realOn){
-    if(!CAM.rh)CAM.rh=CAM.rhT.map(v=>v.clone());
-    const k=Math.min(1,dt>0?dt*22:1);CAM.rh.forEach((v,i)=>v.lerp(CAM.rhT[i],k));
-    const P=CAM.rh;palm=new V3();PALM_IDX.forEach(i=>palm.add(P[i]));palm.multiplyScalar(.2);
-    rp.copy(P[0]);
+  const rR=realState(HS.R,dt),rL=realState(HS.L,dt);
+  if(rR){const P=rR.P;rp.copy(P[0]);
     if(melee&&w.id!=='fist'){tB.subVectors(P[5],P[17]).normalize();rq.setFromUnitVectors(Yv,tB);}
-    else{tB.subVectors(P[9],P[0]).normalize();rq.setFromUnitVectors(NZ,tB);}
-  }else CAM.rh=null;
+    else{tB.subVectors(P[9],P[0]).normalize();rq.setFromUnitVectors(NZ,tB);}}
+  if(rL){const P=rL.P;lp.copy(P[0]);tB.subVectors(P[9],P[0]).normalize();lq.setFromUnitVectors(NZ,tB);}
+  const realOn=!!rR;
   if(s&&!realOn){
     const sm=swingSample(s);s.cur.copy(sm.pos);
     const P=s.hand==='R'?rp:lp,Q=s.hand==='R'?rq:lq;
@@ -1464,18 +1481,15 @@ function poseHands(dt){
     Q.slerp(tQ3,sm.w8);
     if(w.id==='fist'){const O=s.hand==='R'?lp:rp;O.z+=.06*sm.w8;O.y-=.03*sm.w8;}
   }
-  if(two){tA.copy(Yv).applyQuaternion(rq);lp.copy(rp).addScaledVector(tA,-.13);lq.copy(rq);}
+  if(two&&!rL){tA.copy(Yv).applyQuaternion(rq);lp.copy(rp).addScaledVector(tA,-.13);lq.copy(rq);}
   if(!melee&&an.t<1&&an.id===w.id){const k=Math.sin(Math.PI*an.t);rp.z+=(w.id==='cannon'?.14:.004)*k;if(w.id==='cannon')lp.z+=.14*k;}
   if(an.id==='rage'&&an.t<1){const k=Math.sin(Math.PI*an.t);rp.set(.16,-.3+.3*k,-.5-.1*k);lp.set(-.16,-.3+.3*k,-.5-.1*k);rq.identity();lq.identity();Object.values(ARM.weapons).forEach(m=>m.visible=false);}
   if(g.hurtFx>0){const k=g.hurtFx;rp.y-=.12*k;rp.z+=.08*k;lp.y-=.12*k;lp.z+=.08*k;}
   const f=s?1:Math.min(1,dt>0?dt*14:1);
-  if(realOn){Rr.pos.copy(rp);Rr.q.copy(rq);}else{Rr.pos.lerp(rp,f);Rr.q.slerp(rq,f);}
-  Ll.pos.lerp(lp,f);Ll.q.slerp(lq,f);
-  Rr.stretch=realOn;solveArm(Rr);solveArm(Ll);
-  REAL.g.visible=!!realOn;Rr.fistParts.forEach(m=>m.visible=!realOn);
-  Rr.upper.visible=!realOn;
-  if(realOn){Rr.hand.position.copy(palm);drawRealHand(CAM.rh);
-    const P=CAM.rh;tA.subVectors(P[0],P[9]).normalize();tC.copy(P[0]).addScaledVector(tA,.26).add(tB.set(0,-.06,.08));setLimb(Rr.fore,tC,P[0]);}
+  if(rR){Rr.pos.copy(rp);Rr.q.copy(rq);}else{Rr.pos.lerp(rp,f);Rr.q.slerp(rq,f);}
+  if(rL){Ll.pos.copy(lp);Ll.q.copy(lq);}else{Ll.pos.lerp(lp,f);Ll.q.slerp(lq,f);}
+  solveArm(Rr);solveArm(Ll);
+  applyReal(Rr,REALS.R,rR);applyReal(Ll,REALS.L,rL);
   handRig.updateMatrixWorld(true);
 }
 
@@ -1501,12 +1515,12 @@ async function toggleCam(){
       camMsg('第一次要下載手部追蹤模型…');
       const mod=await import(`${MP_CDN}/vision_bundle.mjs`);
       const fs=await mod.FilesetResolver.forVisionTasks(`${MP_CDN}/wasm`);
-      const opt=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+      const opt=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
       try{CAM.lm=await mod.HandLandmarker.createFromOptions(fs,opt('GPU'));}catch(e){CAM.lm=await mod.HandLandmarker.createFromOptions(fs,opt('CPU'));}
     }
     CAM.on=true;camMsg('把手舉到鏡頭前');
     if(!CAL.done){startCal();CAM.loading=false;updateCamBtn();return;}
-    const h=$('#camHint');h.hidden=false;h.innerHTML='<b>鏡頭模式開啟！</b>把一隻手舉到鏡頭前：<br>・<b>快速揮手</b>＝往那個方向揮擊<br>・<b>捏住 → 拖曳 → 放開</b>＝沿著那條線斬下去<br>・<b>握拳往鏡頭推</b>＝直拳<br>・遊戲裡的手會<b>跟你的手一模一樣</b>，手指也會動<br>走路、轉頭照樣用搖桿和右邊畫面滑動（電腦：WASD 和滑鼠或方向鍵）。<br><small>要重新校正：暫停 → 鏡頭校正</small>';
+    const h=$('#camHint');h.hidden=false;h.innerHTML='<b>鏡頭模式開啟！</b>把一隻手舉到鏡頭前：<br>・<b>快速揮手</b>＝往那個方向揮擊<br>・<b>捏住 → 拖曳 → 放開</b>＝沿著那條線斬下去<br>・<b>握拳往鏡頭推</b>＝直拳<br>・遊戲裡的手會<b>跟你的手一模一樣</b>，手指也會動；<b>兩隻手都可以用</b>（武器拿在右手，左手出拳）<br>走路、轉頭照樣用搖桿和右邊畫面滑動（電腦：WASD 和滑鼠或方向鍵）。<br><small>要重新校正：暫停 → 鏡頭校正</small>';
     setTimeout(()=>{h.hidden=true;},6500);
   }catch(e){
     stopCam();
@@ -1570,15 +1584,15 @@ function calUpdate(o){
 }
 function stopCam(){
   if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());
-  CAM.stream=null;CAM.on=false;CAM.hand=null;CAM.cal=null;$('#calib').hidden=true;CAM.pinch=false;CAM.hist.length=0;camMsg('');$('#camHint').hidden=true;updateCamBtn();
+  CAM.stream=null;CAM.on=false;CAM.hand=null;CAM.cal=null;$('#calib').hidden=true;CAM.pinch=false;CAM.hist.length=0;HS.R=newHS();HS.L=newHS();CAM.prim=null;camMsg('');$('#camHint').hidden=true;updateCamBtn();
 }
 const camCtx=$('#camPrev').getContext('2d');
-function drawCamPreview(L){
+function drawCamPreview(found,prim){
   const c=camCtx,w=c.canvas.width,h=c.canvas.height;c.save();c.translate(w,0);c.scale(-1,1);c.drawImage(CAM.video,0,0,w,h);c.restore();
-  if(!L)return;
-  c.strokeStyle=CAM.pinch?'#ec4899':'#ffd23f';c.lineWidth=2.5;c.beginPath();
-  HAND_LINKS.forEach(([a,b])=>{c.moveTo((1-L[a].x)*w,L[a].y*h);c.lineTo((1-L[b].x)*w,L[b].y*h);});c.stroke();
-  c.fillStyle='#fff';[4,8].forEach(i=>{c.beginPath();c.arc((1-L[i].x)*w,L[i].y*h,3.5,0,7);c.fill();});
+  found.forEach(f=>{const L=f.L,main=f.side===prim;
+    c.strokeStyle=main?(CAM.pinch?'#ec4899':'#ffd23f'):'#7dd3fc';c.lineWidth=2.5;c.beginPath();
+    HAND_LINKS.forEach(([a,b])=>{c.moveTo((1-L[a].x)*w,L[a].y*h);c.lineTo((1-L[b].x)*w,L[b].y*h);});c.stroke();
+    c.fillStyle='#fff';c.font='bold 11px sans-serif';c.fillText(f.side==='R'?'右':'左',(1-L[0].x)*w-6,L[0].y*h+14);});
 }
 // 影像是 4:3，把 x 放大成等比例，方向才不會歪
 let ASP=4/3;
@@ -1589,40 +1603,60 @@ function camUpdate(){
   if(v.videoWidth&&v.videoHeight){const a=v.videoWidth/v.videoHeight;if(Math.abs(a-ASP)>.01){ASP=a;const cv2=$('#camPrev');
     if(a<1){cv2.width=120;cv2.height=Math.round(120/a);cv2.style.width='84px';cv2.style.height=Math.round(84/a)+'px';}else{cv2.width=160;cv2.height=Math.round(160/a);cv2.style.width='132px';cv2.style.height=Math.round(132/a)+'px';}}}
   let res;try{res=CAM.lm.detectForVideo(v,now);}catch(e){return;}
-  const L=res&&res.landmarks&&res.landmarks[0];drawCamPreview(L);
-  if(!L){CAM.hand=null;CAM.hist.length=0;if(CAM.pinch)endPinch(false);camMsg('把手舉到鏡頭前');
+  const LMs=(res&&res.landmarks)||[],WLs=(res&&res.worldLandmarks)||[],HD=(res&&(res.handedness||res.handednesses))||[];
+  // 模型的「左右手」是假設畫面已經左右翻轉；我們給它的是原始畫面，所以標籤要反過來看
+  const found=LMs.map((L,k)=>{const lab=HD[k]&&HD[k][0]&&HD[k][0].categoryName;
+    return {L,WL:WLs[k],side:lab==='Left'?'R':lab==='Right'?'L':null,px:PALM_IDX.reduce((s,i)=>s+(1-L[i].x),0)/5,py:PALM_IDX.reduce((s,i)=>s+L[i].y,0)/5};});
+  const near=(sd,f)=>{const q=HS[sd].last;return q&&now-q.t<350?Math.hypot(f.px-q.x,f.py-q.y):9;};
+  if(found.length>=2){found.length=2;const [a,b]=found;
+    if(!a.side||a.side===b.side){a.side=a.px>b.px?'R':'L';b.side=a.side==='R'?'L':'R';}
+    const r=a.side==='R'?a:b,l=a.side==='R'?b:a;if(r.px<l.px-.25){r.side='L';l.side='R';}}
+  else if(found.length===1){const f=found[0];if(!f.side)f.side=f.px>=.5?'R':'L';
+    const o=f.side==='R'?'L':'R';if(near(o,f)<.12&&near(f.side,f)>.12)f.side=o;}
+  const by={R:found.find(f=>f.side==='R'),L:found.find(f=>f.side==='L')},prim=by.R?'R':by.L?'L':null;
+  drawCamPreview(found,prim);
+  ['R','L'].forEach(sd=>{if(!by[sd])HS[sd].hist.length=0;});
+  if(!prim){CAM.hand=null;if(CAM.pinch)endPinch(false);camMsg('把手舉到鏡頭前');
     if(CAM.cal&&CAM.cal.step!=='done'){CAM.cal.stat='看不到手，把手舉到鏡頭前';if(CAM.cal.step==='frame')CAM.cal.hold=0;CAM.cal.lastT=0;renderCal();}return;}
   camMsg('');
+  if(CAM.prim&&CAM.prim!==prim&&CAM.pinch)endPinch(false);
+  CAM.prim=prim;
+  ['R','L'].forEach(sd=>{if(by[sd])camHand(sd,by[sd],now,sd===prim);});
+}
+// 處理一隻手：更新 3D 關節、偵測揮擊／直拳（主要的手另外負責捏住和校正）
+function camHand(sd,f,now,isPrim){
+  const L=f.L,WL=f.WL,H=HS[sd];
   const P=i=>({x:1-L[i].x,y:L[i].y}),d=(a,b)=>Math.hypot((a.x-b.x)*ASP,a.y-b.y);
-  const pts=[0,5,9,13,17].map(P),x=pts.reduce((s,q)=>s+q.x,0)/5,y=pts.reduce((s,q)=>s+q.y,0)/5;
-  const size=d(P(0),P(9))||.01,pr=d(P(4),P(8))/size;
+  const x=f.px,y=f.py,size=d(P(0),P(9))||.01,pr=d(P(4),P(8))/size;
   let curled=0;[[8,6],[12,10],[16,14],[20,18]].forEach(([t,j])=>{if(d(P(t),P(0))<d(P(j),P(0)))curled++;});
   const fist=curled>=3,pinchPt={x:(1-(L[4].x+L[8].x)/2),y:(L[4].y+L[8].y)/2};
-  CAM.hand={x,y,size,fist};
-  const WL=res.worldLandmarks&&res.worldLandmarks[0];
+  H.last={x,y,t:now};
+  if(isPrim)CAM.hand={x,y,size,fist};
   if(WL){const z=-.5-clamp((size-CAL.size)/CAL.size*.45,-.15,.32),ax=(x-.5)*.95,ay=-(y-.5)*.62-.02,c=WL[9],k=1.15;
-    if(!CAM.rhT)CAM.rhT=[...Array(21)].map(()=>new V3());
+    if(!H.rhT)H.rhT=[...Array(21)].map(()=>new V3());
     // 鏡頭看著你、遊戲看著前方：左右和前後都反過來（等於轉 180 度），所以右手還是右手
-    for(let i=0;i<21;i++)CAM.rhT[i].set(ax-(WL[i].x-c.x)*k,ay-(WL[i].y-c.y)*k,z+(WL[i].z-c.z)*k);
-    CAM.rhSeen=now;}
-  CAM.hist.push({x,y,size,t:now});while(CAM.hist.length&&now-CAM.hist[0].t>300)CAM.hist.shift();
-  const old=CAM.hist.find(q=>now-q.t<=140)||CAM.hist[0],dt=(now-old.t)/1000,ok=dt>=.05;
+    for(let i=0;i<21;i++)H.rhT[i].set(ax-(WL[i].x-c.x)*k,ay-(WL[i].y-c.y)*k,z+(WL[i].z-c.z)*k);
+    H.seen=now;}
+  H.hist.push({x,y,size,t:now});while(H.hist.length&&now-H.hist[0].t>300)H.hist.shift();
+  const old=H.hist.find(q=>now-q.t<=140)||H.hist[0],dt=(now-old.t)/1000,ok=dt>=.05;
   const grow=ok?size/old.size:1,vx=ok?(x-old.x)*ASP/dt:0,vy=ok?(y-old.y)/dt:0,sp=Math.hypot(vx,vy);
-  if(CAM.cal){if(CAM.cal.step!=='done')calUpdate({x,y,size,fist,pr,sp,grow,now});return;}
+  if(CAM.cal){if(isPrim&&CAM.cal.step!=='done')calUpdate({x,y,size,fist,pr,sp,grow,now});return;}
   const g=G;if(!g||g.state!=='play'||paused)return;
-  const w=curWeapon();
-  // 捏住 → 拖曳 → 放開
-  if(!CAM.pinch&&pr<CAL.pOn&&!fist){CAM.pinch=true;CAM.pStart={...pinchPt,t:now};CAM.pCur={...pinchPt};if(!MELEE(w)&&!w.hold)attack();return;}
-  if(CAM.pinch){CAM.pCur={...pinchPt};if(pr>CAL.pOff)endPinch(true);return;}
-  CAM.cool-=.05;
+  const w=curWeapon(),hw=sd==='R'?w:WEAPONS[0];
+  // 捏住 → 拖曳 → 放開（主要的手）
+  if(isPrim){
+    if(!CAM.pinch&&pr<CAL.pOn&&!fist){CAM.pinch=true;CAM.pStart={...pinchPt,t:now};CAM.pCur={...pinchPt};if(!MELEE(w)&&!w.hold)attack();return;}
+    if(CAM.pinch){CAM.pCur={...pinchPt};if(pr>CAL.pOff)endPinch(true);return;}
+  }
+  H.cool-=.05;
   if(!ok)return;
   // 握拳往鏡頭推＝直拳（手在畫面裡突然變大）
-  if(fist&&grow>CAL.punch&&CAM.punchArmed&&CAM.cool<=0){CAM.punchArmed=false;CAM.cool=.3;camHit([[x,y],[x+.02,y],[x-.02,y],[x,y+.02],[x,y-.02]],0,0,true,clamp(.8+(grow-CAL.punch)*3,.8,1.6));return;}
-  if(grow<1+(CAL.punch-1)*.35)CAM.punchArmed=true;
-  // 快速揮手＝往那個方向揮擊
-  if(sp>CAL.swing&&CAM.armed&&CAM.cool<=0){CAM.armed=false;CAM.cool=.28;
-    camHit(pathPts(old.x,old.y,x+vx/ASP*.04,y+vy*.04,7),vx/sp,vy/sp,false,.6+Math.min(1,(sp-CAL.swing)/(CAL.swing*1.5)));}
-  if(sp<CAL.rearm)CAM.armed=true;
+  if(fist&&grow>CAL.punch&&H.punchArmed&&H.cool<=0){H.punchArmed=false;H.cool=.3;camHit([[x,y],[x+.02,y],[x-.02,y],[x,y+.02],[x,y-.02]],0,0,true,clamp(.8+(grow-CAL.punch)*3,.8,1.6),hw);return;}
+  if(grow<1+(CAL.punch-1)*.35)H.punchArmed=true;
+  // 快速揮手＝往那個方向揮擊（手掃過的路徑）
+  if(sp>CAL.swing&&H.armed&&H.cool<=0){H.armed=false;H.cool=.28;
+    camHit(pathPts(old.x,old.y,x+vx/ASP*.04,y+vy*.04,7),vx/sp,vy/sp,false,.6+Math.min(1,(sp-CAL.swing)/(CAL.swing*1.5)),hw);}
+  if(sp<CAL.rearm)H.armed=true;
 }
 function endPinch(fire){
   const a=CAM.pStart,b=CAM.pCur;CAM.pinch=false;
