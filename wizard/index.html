@@ -271,7 +271,8 @@ function makeTextures(){
   TEX.rune=ctex(256,256,(x,w,h)=>{x.strokeStyle='rgba(180,140,255,.9)';x.lineWidth=6;x.beginPath();x.arc(128,128,118,0,7);x.stroke();x.beginPath();x.arc(128,128,90,0,7);x.stroke();
     for(let k=0;k<6;k++){const a=k/6*6.28;x.beginPath();x.moveTo(128+Math.cos(a)*90,128+Math.sin(a)*90);x.lineTo(128+Math.cos(a+2.09)*90,128+Math.sin(a+2.09)*90);x.stroke();}});
 }
-function curseTex(){const s=save.mild?'哼':'幹';return ctex(256,256,(x,w,h)=>{x.fillStyle='#d8382c';x.fillRect(0,0,w,h);x.lineJoin='round';
+let CURSE_T=null,CURSE_M=null;
+function curseTex(){const s=save.mild?'哼':'幹';if(CURSE_T&&CURSE_M===s)return CURSE_T;if(CURSE_T)CURSE_T.dispose();CURSE_M=s;return CURSE_T=ctex(256,256,(x,w,h)=>{x.fillStyle='#d8382c';x.fillRect(0,0,w,h);x.lineJoin='round';
   x.font=`900 200px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;x.textAlign='center';x.textBaseline='middle';
   x.lineWidth=18;x.strokeStyle='#1b1736';x.strokeText(s,128,140);x.fillStyle='#fff7d6';x.fillText(s,128,140);});}
 
@@ -540,7 +541,7 @@ function castCurse(from,to){
   const m=new T.Mesh(new T.BoxGeometry(2.2,2.2,.4),[side,side,side,side,face,face]);g.add(m);
   const o=new T.Mesh(m.geometry,OUTL);o.scale.set(1.04,1.04,1.15);g.add(o);
   const dir=new V3().subVectors(to,from).normalize();g.position.copy(from).addScaledVector(dir,1.2);g.scale.setScalar(.15);
-  addProj({kind:'curse',obj:g,v:dir.multiplyScalar(15),life:3,target:to.clone(),tex,age:0});
+  addProj({kind:'curse',obj:g,v:dir.multiplyScalar(15),life:3,target:to.clone(),age:0});
 }
 function castWind(from,to,ang){
   sfx('wind');const g=new T.Group();
@@ -699,6 +700,9 @@ function update(dt){
   updateProjs(dt);
   // 物理碎片
   if(g.world){g.world.step(1/60,dt,3);
+    const maxM=IS_TOUCH?90:140;if(g.frags.length>maxM)g.frags.slice(0,g.frags.length-maxM).forEach(f=>{if(!f.sink)f.sink=.01;});
+    for(let i=g.frags.length-1;i>=0;i--){const f=g.frags[i];if(f.body&&!f.sink)continue;if(!f.body)f.t+=dt;if(!f.sink&&f.t>4)f.sink=.01;
+      if(f.sink){if(f.body){rmBody(f.body);f.body=null;}f.sink+=dt;f.mesh.position.y-=dt*.6;if(f.sink>1.2){g.scene.remove(f.mesh);if(f.mesh.geometry!==CHUNK_GEO)f.mesh.geometry.dispose();g.frags.splice(i,1);}}}
     for(const f of g.frags){if(!f.body)continue;f.t+=dt;f.mesh.position.copy(f.body.position);f.mesh.quaternion.copy(f.body.quaternion);
       if((f.body.sleepState===C.Body.SLEEPING&&f.t>1.5)||f.t>10){rmBody(f.body);f.body=null;}}}
   // 可打爛物品的晃動
@@ -963,12 +967,14 @@ function buildSpellBar(){
 
 /* ================== 流程 ================== */
 let raf=0,lastTs=0;
-function loop(ts){const dt=Math.min(.05,(ts-lastTs)/1000||0);lastTs=ts;if(G&&!paused)update(dt);camUpdate();render(dt);raf=requestAnimationFrame(loop);}
+let errShown=0;
+function safe(fn,a){try{fn(a);}catch(e){console.error(e);if(performance.now()-errShown>8000){errShown=performance.now();toast('出了點小錯（遊戲會繼續）：'+String(e&&e.message||e).slice(0,80));}}}
+function loop(ts){raf=requestAnimationFrame(loop);const dt=Math.min(.05,(ts-lastTs)/1000||0);lastTs=ts;if(G&&!paused)safe(update,dt);safe(camUpdate);safe(render,dt);}
 function resize(){const r=$('#stage').getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);if(renderer)renderer.setSize(W,H,false);camera.aspect=W/H;camera.fov=W/H<1?82:70;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe($('#stage'));
 function show(id){['title','game'].forEach(s=>$('#'+s).hidden=s!==id);refreshTitle();}
 function refreshTitle(){$('#bMute').textContent='音效：'+(save.mute?'關':'開');$('#bMild').textContent='溫和版：'+(save.mild?'開':'關');$('#best').textContent=save.best?`最佳紀錄：撐到第 ${save.best} 波`:'';}
-function disposeScene(sc){if(!sc)return;sc.traverse(o=>{if(o.geometry&&o.geometry!==CHUNK_GEO)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m===OUTL||Object.values(matCache).includes(m))return;if(m.map&&!Object.values(TEX).includes(m.map))m.map.dispose();m.dispose();});}});}
+function disposeScene(sc){if(!sc)return;sc.traverse(o=>{if(o.geometry&&o.geometry!==CHUNK_GEO)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m===OUTL||Object.values(matCache).includes(m))return;if(m.map&&m.map!==CURSE_T&&!Object.values(TEX).includes(m.map))m.map.dispose();m.dispose();});}});}
 function startGame(practice){
   ensureAudio();closeModal();paused=false;
   if(!renderer){toast('你的瀏覽器不支援 3D 畫面');return;}
