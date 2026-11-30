@@ -164,7 +164,7 @@ button{font:inherit;color:inherit}
 #camPrev{width:132px;height:99px;border:3px solid #2a2340;border-radius:10px;background:#111;display:block}
 #camState{background:rgba(34,40,74,.85);color:#fff;font-size:.7rem;font-weight:900;padding:2px 8px;border-radius:999px}
 #camFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#camHint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(34,40,74,.92);color:#fff;border:3px solid #fff;border-radius:16px;padding:14px 18px;font-size:.9rem;line-height:1.8;pointer-events:none;max-width:calc(100% - 32px);width:340px}
+#camHint{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:3;background:rgba(34,40,74,.92);color:#fff;border:3px solid #fff;border-radius:16px;padding:14px 18px;font-size:.9rem;line-height:1.8;pointer-events:none;max-width:calc(100% - 32px);width:340px}
 #camHint b{color:#ffd23f}
 #bCam.on{background:#d8382c;color:#fff}
 #calib{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;width:min(380px,calc(100% - 32px));background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 5px 0 var(--ink);text-align:center}
@@ -701,7 +701,7 @@ function buildHands(){
   add('cannon',g=>{box(.26,.18,.32,0,.06,-.12,0xdfe3ea);box(.28,.04,.34,0,.17,-.12,0xb8c0cc);const b=cyl(.06,.07,.28,0,.06,-.38,0x39415a);b.rotation.x=Math.PI/2;box(.18,.02,.2,0,.19,-.1,0xffffff,null,false);g.position.set(-.08,0,0);});
 }
 function solveArm(a){
-  const S=a.sh,A=.36,B=.36,d=new V3().subVectors(a.pos,S);const L=clamp(d.length(),.08,A+B-.003);d.normalize();
+  const d=new V3().subVectors(a.pos,a.sh),need=d.length(),S=a.sh,A=a.stretch?Math.max(.36,need/2+.01):.36,B=A;const L=clamp(need,.08,A+B-.003);d.normalize();
   const W=S.clone().addScaledVector(d,L);
   const ca=(A*A+L*L-B*B)/(2*A*L),sa=Math.sqrt(Math.max(0,1-ca*ca));
   const pole=new V3(a.side*.8,-1,.25);pole.addScaledVector(d,-pole.dot(d)).normalize();
@@ -746,33 +746,66 @@ function updateSwing(dt){
   else if(s.ph==='rec'&&s.t>=s.T.rec)g.swing=null;
 }
 function swingHit(s){
-  const g=G,w=s.w,targets=castTargets(),found=new Map();
   const rays=s.jab?[[0,0],[.05,0],[-.05,0],[0,.05],[0,-.05]]:[0,-1,1,-.66,.66,-.33,.33].map(f=>[s.dir.x*f*.5,-s.dir.y*f*.5]);
+  if(!hitRays(s.w,rays,s.dir.x,s.dir.y,s.jab?1:.45,s.power))return;
+  if(!s.w.follow){s.ph='rec';s.t=0;s.from.copy(s.cur).add(new V3(0,.02,.07));}
+}
+// rays：畫面座標（-1～1）上的幾條射線；碰到的東西依力道受傷
+function hitRays(w,rays,dx,dy,fwW,power){
+  const g=G,targets=castTargets(),found=new Map();
   for(const [nx,ny] of rays){
     ray.setFromCamera(new T.Vector2(nx,ny),camera);
     const hs=ray.intersectObjects(targets,true);
     for(const h of hs){if(h.distance>w.range)break;const ow=ownerOf(h.object);if(!ow)continue;const key=ow.item||ow.enemy||ow.proj;if(!found.has(key))found.set(key,{ow,h});break;}
   }
-  if(!found.size)return;
+  if(!found.size)return false;
   const fw=new V3();camera.getWorldDirection(fw);const rt=new V3().crossVectors(fw,Yv).normalize(),up=new V3().crossVectors(rt,fw).normalize();
-  const dirW=new V3().addScaledVector(rt,s.dir.x).addScaledVector(up,-s.dir.y).addScaledVector(fw,s.jab?1:.45).normalize();
+  const dirW=new V3().addScaledVector(rt,dx).addScaledVector(up,-dy).addScaledVector(fw,fwW).normalize();
   const list=[...found.values()].sort((a,b)=>a.h.distance-b.h.distance).slice(0,w.cleave||1);
-  const d=w.dmg*s.power,first=list[0].h.point.clone();
+  const d=w.dmg*power,first=list[0].h.point.clone();
   g.combo++;g.comboT=1.6;g.maxCombo=Math.max(g.maxCombo,g.combo);g.rage=Math.min(1,g.rage+.035);
   const hitItems=new Set(),hitFoes=new Set();
   list.forEach(({ow,h})=>{
     if(ow.proj)blockProj(ow.proj);
     else if(ow.enemy){hitFoes.add(ow.enemy);damageEnemy(ow.enemy,d,h.point.clone(),dirW);}
-    else if(ow.item){hitItems.add(ow.item);if(w.id==='bigstamp')stampDecal(h,ow.item);damage(ow.item,d,h.point.clone(),dirW,s.power*(.6+(w.wt||.3)));}
+    else if(ow.item){hitItems.add(ow.item);if(w.id==='bigstamp')stampDecal(h,ow.item);damage(ow.item,d,h.point.clone(),dirW,power*(.6+(w.wt||.3)));}
   });
-  if(w.r>0){g.alive.slice().forEach(it=>{if(hitItems.has(it)||it.broken)return;if(Math.hypot(it.x-first.x,it.z-first.z)-it.rad<=w.r)damage(it,d*.6,new V3(it.x,it.h*.5,it.z),dirW,s.power*.5);});
+  if(w.r>0){g.alive.slice().forEach(it=>{if(hitItems.has(it)||it.broken)return;if(Math.hypot(it.x-first.x,it.z-first.z)-it.rad<=w.r)damage(it,d*.6,new V3(it.x,it.h*.5,it.z),dirW,power*.5);});
     G.enemies.slice().forEach(e=>{if(hitFoes.has(e)||e.state==='down')return;if(Math.hypot(e.g.position.x-first.x,e.g.position.z-first.z)<w.r+.35)damageEnemy(e,d*.6,null,dirW);});}
   weaponFx(w,first,fw,true);
-  const k=w.wt||.3;g.hitstop=.035+.07*k*s.power;g.shake=Math.max(g.shake,.02+.09*k*s.power);
-  if(!w.follow){s.ph='rec';s.t=0;s.from.copy(s.cur).add(new V3(0,.02,.07));}
+  const k=w.wt||.3;g.hitstop=.035+.07*k*power;g.shake=Math.max(g.shake,.02+.09*k*power);
+  return true;
 }
 
-/* ================== 遊戲狀態 ================== */
+/* ================== 真實的手（鏡頭模式：21 個關節 1:1 同步） ================== */
+const REAL={g:null,joints:[],bones:[],palm:null,pos:null};
+const PALM_IDX=[0,5,9,13,17],TIPS=[4,8,12,16,20];
+function buildRealHand(){
+  const g=new T.Group();g.visible=false;handRig.add(g);REAL.g=g;
+  const skin=new T.MeshLambertMaterial({color:0xf6d1a8}),sg=new T.SphereGeometry(1,12,9),cg=new T.CylinderGeometry(1,1,1,10);
+  for(let i=0;i<21;i++){const r=TIPS.includes(i)?.012:i===0?.022:.014,m=new T.Mesh(sg,skin);m.scale.setScalar(r);const o=new T.Mesh(sg,OUTL);o.scale.setScalar(1+.008/r);m.add(o);g.add(m);REAL.joints.push(m);}
+  HAND_LINKS.forEach(()=>{const r=.013,m=new T.Mesh(cg,skin);m.userData.r=r;const o=new T.Mesh(cg,OUTL);o.scale.set(1+.008/r,1,1+.008/r);m.add(o);g.add(m);REAL.bones.push(m);});
+  const pg=new T.BufferGeometry();REAL.pos=new Float32Array(21*3);pg.setAttribute('position',new T.BufferAttribute(REAL.pos,3));
+  pg.setIndex([0,1,5,1,2,5,0,5,9,0,9,13,0,13,17]);
+  REAL.palm=new T.Mesh(pg,new T.MeshBasicMaterial({color:0xefc193,side:T.DoubleSide}));REAL.palm.frustumCulled=false;g.add(REAL.palm);
+  ARM.R.fistParts=ARM.R.hand.children.filter(c=>c!==ARM.R.holder);
+}
+function setBone(m,a,b){const r=m.userData.r;tA.subVectors(b,a);const L=tA.length();m.position.addVectors(a,b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(Yv,tA.normalize());m.scale.set(r,Math.max(.001,L),r);}
+function drawRealHand(P){
+  P.forEach((v,i)=>{REAL.joints[i].position.copy(v);REAL.pos[i*3]=v.x;REAL.pos[i*3+1]=v.y;REAL.pos[i*3+2]=v.z;});
+  HAND_LINKS.forEach(([a,b],k)=>setBone(REAL.bones[k],P[a],P[b]));
+  REAL.palm.geometry.attributes.position.needsUpdate=true;
+}
+// 鏡頭模式的出手：手實際掃過的路徑（畫面座標 0～1）
+function camHit(pts,dx,dy,jab,power){
+  const w=curWeapon();if(!MELEE(w)||!G||G.state!=='play')return;
+  const rays=pts.map(([px,py])=>[clamp(px,0,1)*2-1,-(clamp(py,0,1)*2-1)]);
+  if(!hitRays(w,rays,dx,dy,jab?1:.45,power))sfx('swing');
+  if(!jab)CAM.slash={a:{x:pts[0][0],y:pts[0][1]},b:{x:pts[pts.length-1][0],y:pts[pts.length-1][1]},t:0};
+}
+function pathPts(ax,ay,bx,by,n){const o=[];for(let k=0;k<=n;k++)o.push([ax+(bx-ax)*k/n,ay+(by-ay)*k/n]);return o;}
+
+/* ================== 遊戲狀態/* ================== 遊戲狀態 ================== */
 let G=null,paused=false;
 const keys={};
 const input={joy:null,look:null,mouseDown:false,mg:null,atkG:null,atkHeld:false,locked:false,lockFailed:false};
@@ -1193,8 +1226,10 @@ function floatText(pos,s,color='#fff',size=24,life=1.2){
 
 /* ================== 攻擊 ================== */
 function ownerOf(o){while(o){if(o.userData&&o.userData.owner)return o.userData.owner;o=o.parent;}return null;}
+const AIM=new T.Vector2();
 function castCenter(){
-  ray.setFromCamera(CENTER,camera);
+  const h=CAM.on&&!CAM.cal&&CAM.hand;
+  ray.setFromCamera(h?AIM.set(clamp(h.x,0,1)*2-1,-(clamp(h.y,0,1)*2-1)):CENTER,camera);
   const targets=G.alive.map(i=>i.root);
   G.enemies.forEach(e=>{if(e.state!=='down')targets.push(e.g);});
   G.projs.forEach(p=>{if(!p.dead)targets.push(p.m);});
@@ -1377,7 +1412,7 @@ function updatePlayer(dt){
   if(keys.KeyA)mx-=1;if(keys.KeyD)mx+=1;
   if(keys.ArrowLeft||keys.KeyQ)p.yaw+=dt*2.2;if(keys.ArrowRight||keys.KeyE)p.yaw-=dt*2.2;
   if(input.joy){mx+=input.joy.vx;mz-=input.joy.vy;}
-  if(CAM.on&&CAM.hand&&!CAM.pinch&&g.state!=='end'){const hx=CAM.hand.x;if(hx<.14)p.yaw+=dt*1.8*(.14-hx)/.14;else if(hx>.86)p.yaw-=dt*1.8*(hx-.86)/.14;}
+  if(CAM.on&&CAM.hand&&!CAM.pinch&&g.state!=='end'){const hx=CAM.hand.x;if(hx<.08)p.yaw+=dt*1.8*(.08-hx)/.08;else if(hx>.92)p.yaw-=dt*1.8*(hx-.92)/.08;}
   const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
   if(g.state==='end'){mx=mz=0;}
   const sp=(keys.ShiftLeft||keys.ShiftRight?5.2:3.4)*dt*(g.slowT>0?.5:1);
@@ -1411,10 +1446,17 @@ function poseHands(dt){
   else if(melee){rp.set(two?.14:.24,-.33,-.44);rq.setFromUnitVectors(Yv,REST_BLADE);lp.set(-.27,-.4,-.42);}
   else{rp.set(w.id==='cannon'?.2:.18,-.32,-.45);lp.set(w.id==='cannon'?.02:-.28,-.36,-.48);}
   rp.x+=bobX;rp.y+=bobY+br;lp.x+=bobX;lp.y+=bobY-br;
-  if(CAM.on&&CAM.hand){CAM.off.lerp(tC.set((CAM.hand.x-.5)*.5,-(CAM.hand.y-.5)*.36,-clamp((CAM.hand.size-CAL.size)*1.1,-.12,.15)),Math.min(1,dt*12||1));}
-  else CAM.off.multiplyScalar(Math.max(0,1-dt*6));
-  rp.add(CAM.off);
-  if(s){
+  const realOn=CAM.on&&CAM.rhT&&performance.now()-CAM.rhSeen<450;
+  let palm=null;
+  if(realOn){
+    if(!CAM.rh)CAM.rh=CAM.rhT.map(v=>v.clone());
+    const k=Math.min(1,dt>0?dt*22:1);CAM.rh.forEach((v,i)=>v.lerp(CAM.rhT[i],k));
+    const P=CAM.rh;palm=new V3();PALM_IDX.forEach(i=>palm.add(P[i]));palm.multiplyScalar(.2);
+    rp.copy(P[0]);
+    if(melee&&w.id!=='fist'){tB.subVectors(P[5],P[17]).normalize();rq.setFromUnitVectors(Yv,tB);}
+    else{tB.subVectors(P[9],P[0]).normalize();rq.setFromUnitVectors(NZ,tB);}
+  }else CAM.rh=null;
+  if(s&&!realOn){
     const sm=swingSample(s);s.cur.copy(sm.pos);
     const P=s.hand==='R'?rp:lp,Q=s.hand==='R'?rq:lq;
     P.lerp(sm.pos,sm.w8);
@@ -1428,8 +1470,11 @@ function poseHands(dt){
   if(an.id==='rage'&&an.t<1){const k=Math.sin(Math.PI*an.t);rp.set(.16,-.3+.3*k,-.5-.1*k);lp.set(-.16,-.3+.3*k,-.5-.1*k);rq.identity();lq.identity();Object.values(ARM.weapons).forEach(m=>m.visible=false);}
   if(g.hurtFx>0){const k=g.hurtFx;rp.y-=.12*k;rp.z+=.08*k;lp.y-=.12*k;lp.z+=.08*k;}
   const f=s?1:Math.min(1,dt>0?dt*14:1);
-  Rr.pos.lerp(rp,f);Ll.pos.lerp(lp,f);Rr.q.slerp(rq,f);Ll.q.slerp(lq,f);
-  solveArm(Rr);solveArm(Ll);
+  if(realOn){Rr.pos.copy(rp);Rr.q.copy(rq);}else{Rr.pos.lerp(rp,f);Rr.q.slerp(rq,f);}
+  Ll.pos.lerp(lp,f);Ll.q.slerp(lq,f);
+  Rr.stretch=realOn;solveArm(Rr);solveArm(Ll);
+  REAL.g.visible=!!realOn;Rr.fistParts.forEach(m=>m.visible=!realOn);
+  if(realOn){Rr.hand.position.copy(palm);drawRealHand(CAM.rh);}
   handRig.updateMatrixWorld(true);
 }
 
@@ -1460,7 +1505,7 @@ async function toggleCam(){
     }
     CAM.on=true;camMsg('把手舉到鏡頭前');
     if(!CAL.done){startCal();CAM.loading=false;updateCamBtn();return;}
-    const h=$('#camHint');h.hidden=false;h.innerHTML='<b>鏡頭模式開啟！</b>把一隻手舉到鏡頭前：<br>・<b>快速揮手</b>＝往那個方向揮擊<br>・<b>捏住 → 拖曳 → 放開</b>＝沿著那條線斬下去<br>・<b>握拳往鏡頭推</b>＝直拳<br>・<b>手移到畫面左右邊緣</b>＝轉頭<br>走路照樣用鍵盤或搖桿。<br><small>要重新校正：暫停 → 鏡頭校正</small>';
+    const h=$('#camHint');h.hidden=false;h.innerHTML='<b>鏡頭模式開啟！</b>把一隻手舉到鏡頭前：<br>・<b>快速揮手</b>＝往那個方向揮擊<br>・<b>捏住 → 拖曳 → 放開</b>＝沿著那條線斬下去<br>・<b>握拳往鏡頭推</b>＝直拳<br>・遊戲裡的手會<b>跟你的手一模一樣</b>，手指也會動<br>・<b>手移到鏡頭畫面最左右邊</b>＝轉頭<br>走路照樣用鍵盤或搖桿。<br><small>要重新校正：暫停 → 鏡頭校正</small>';
     setTimeout(()=>{h.hidden=true;},6500);
   }catch(e){
     stopCam();
@@ -1551,6 +1596,12 @@ function camUpdate(){
   let curled=0;[[8,6],[12,10],[16,14],[20,18]].forEach(([t,j])=>{if(d(P(t),P(0))<d(P(j),P(0)))curled++;});
   const fist=curled>=3,pinchPt={x:(1-(L[4].x+L[8].x)/2),y:(L[4].y+L[8].y)/2};
   CAM.hand={x,y,size,fist};
+  const WL=res.worldLandmarks&&res.worldLandmarks[0];
+  if(WL){const z=-.5-clamp((size-CAL.size)/CAL.size*.45,-.15,.32),ax=(x-.5)*.95,ay=-(y-.5)*.62-.02,c=WL[9],k=1.15;
+    if(!CAM.rhT)CAM.rhT=[...Array(21)].map(()=>new V3());
+    // 鏡頭看著你、遊戲看著前方：左右和前後都反過來（等於轉 180 度），所以右手還是右手
+    for(let i=0;i<21;i++)CAM.rhT[i].set(ax-(WL[i].x-c.x)*k,ay-(WL[i].y-c.y)*k,z+(WL[i].z-c.z)*k);
+    CAM.rhSeen=now;}
   CAM.hist.push({x,y,size,t:now});while(CAM.hist.length&&now-CAM.hist[0].t>300)CAM.hist.shift();
   const old=CAM.hist.find(q=>now-q.t<=140)||CAM.hist[0],dt=(now-old.t)/1000,ok=dt>=.05;
   const grow=ok?size/old.size:1,vx=ok?(x-old.x)*ASP/dt:0,vy=ok?(y-old.y)/dt:0,sp=Math.hypot(vx,vy);
@@ -1563,10 +1614,11 @@ function camUpdate(){
   CAM.cool-=.05;
   if(!ok)return;
   // 握拳往鏡頭推＝直拳（手在畫面裡突然變大）
-  if(fist&&grow>CAL.punch&&CAM.punchArmed&&CAM.cool<=0){CAM.punchArmed=false;CAM.cool=.3;startSwing(null,clamp(.8+(grow-CAL.punch)*3,.8,1.6));return;}
+  if(fist&&grow>CAL.punch&&CAM.punchArmed&&CAM.cool<=0){CAM.punchArmed=false;CAM.cool=.3;camHit([[x,y],[x+.02,y],[x-.02,y],[x,y+.02],[x,y-.02]],0,0,true,clamp(.8+(grow-CAL.punch)*3,.8,1.6));return;}
   if(grow<1+(CAL.punch-1)*.35)CAM.punchArmed=true;
   // 快速揮手＝往那個方向揮擊
-  if(sp>CAL.swing&&CAM.armed&&CAM.cool<=0){CAM.armed=false;CAM.cool=.28;startSwing({x:vx/sp,y:vy/sp},.6+Math.min(1,(sp-CAL.swing)/(CAL.swing*1.5)));}
+  if(sp>CAL.swing&&CAM.armed&&CAM.cool<=0){CAM.armed=false;CAM.cool=.28;
+    camHit(pathPts(old.x,old.y,x+vx/ASP*.04,y+vy*.04,7),vx/sp,vy/sp,false,.6+Math.min(1,(sp-CAL.swing)/(CAL.swing*1.5)));}
   if(sp<CAL.rearm)CAM.armed=true;
 }
 function endPinch(fire){
@@ -1574,9 +1626,8 @@ function endPinch(fire){
   if(!fire||!a||!b||!G||G.state!=='play')return;
   const w=curWeapon();if(!MELEE(w))return;
   const dx=(b.x-a.x)*ASP,dy=b.y-a.y,len=Math.hypot(dx,dy),el=Math.max(.05,(performance.now()-a.t)/1000);
-  if(len<.1){startSwing(null,1);return;}
-  CAM.slash={a:{...a},b:{...b},t:0};
-  startSwing({x:dx/len,y:dy/len},clamp(.7+len*2+len/el*.3,.7,1.6));
+  if(len<.1){camHit([[b.x,b.y]],0,0,true,1);return;}
+  camHit(pathPts(a.x,a.y,b.x,b.y,9),dx/len,dy/len,false,clamp(.7+len*2+len/el*.3,.7,1.6));
 }
 const fxc=$('#camFx'),fx=fxc.getContext('2d');
 function drawCamFx(dt){
@@ -1630,6 +1681,7 @@ function render(){
   }else ti.hidden=true;
   const cb=$('#combo');
   if(g.combo>=3&&g.state==='play'){cb.hidden=false;cb.textContent=`${g.combo} 連擊 ×${mult().toFixed(1)}`;}else cb.hidden=true;
+  $('#xh').hidden=!!(CAM.on&&CAM.hand);
   $('#lockHint').hidden=!(g.state!=='end'&&!IS_TOUCH&&!input.locked&&!paused);
   drawMinimap(g);drawArrow(g);
   $('#rageFill').style.width=(g.rage*100)+'%';
@@ -2007,7 +2059,7 @@ $('#bCam').onclick=e=>{e.stopPropagation();ensureAudio();toggleCam();};
 $('#calSkip').onclick=e=>{e.stopPropagation();const c=CAM.cal;if(!c)return;calNext(CAL_STEPS[CAL_STEPS.indexOf(c.step)+1]);};
 $('#calAll').onclick=e=>{e.stopPropagation();if(!CAM.cal)return;if(CAM.cal.step!=='done'){CAL.done=true;saveCal();}endCal();};
 
-makeTextures();buildHands();refreshCredits();
+makeTextures();buildHands();buildRealHand();refreshCredits();
 {const img=new Image();img.onload=()=>{
   TEX.char=new T.Texture(img);TEX.char.needsUpdate=true;TEX.char.anisotropy=4;
   TEX.charBack=ctex(img.width,img.height,(x,w,h)=>{x.drawImage(img,0,0);x.globalCompositeOperation='source-in';x.fillStyle='#c9a56b';x.fillRect(0,0,w,h);
