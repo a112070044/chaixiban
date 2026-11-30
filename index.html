@@ -167,6 +167,14 @@ button{font:inherit;color:inherit}
 #camHint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(34,40,74,.92);color:#fff;border:3px solid #fff;border-radius:16px;padding:14px 18px;font-size:.9rem;line-height:1.8;pointer-events:none;max-width:calc(100% - 32px);width:340px}
 #camHint b{color:#ffd23f}
 #bCam.on{background:#d8382c;color:#fff}
+#calib{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;width:min(380px,calc(100% - 32px));background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 5px 0 var(--ink);text-align:center}
+#calib .cstep{font-size:.72rem;letter-spacing:.12em;color:var(--muted);font-weight:900}
+#calib .ct{font-family:var(--display);font-size:1.25rem;margin:2px 0}
+#calib .cd{font-size:.88rem;line-height:1.55;color:var(--ink)}
+#calib .cm{height:14px;border:2px solid var(--ink);border-radius:8px;background:#fff;overflow:hidden;margin:8px 0 4px}
+#calib .cm i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s}
+#calib .cs{font-size:.8rem;font-weight:900;min-height:1.2em}
+#calib .row{margin-top:8px}
 /* 手機操作 */
 #joy{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:3px solid rgba(255,255,255,.7);background:rgba(34,40,74,.25);pointer-events:none}
 #joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.85);border:3px solid #2a2340}
@@ -280,6 +288,9 @@ button{font:inherit;color:inherit}
       <div id="mmWrap"><canvas id="mm" width="264" height="224"></canvas><span id="mmCount">剩 0 件</span><div id="hpBox"><span id="hpT">體力 100 / 100</span><div class="hb"><i id="hpFill" style="width:100%"></i></div></div><canvas id="camPrev" width="160" height="120" hidden></canvas><span id="camState" hidden></span></div>
       <canvas id="camFx"></canvas>
       <div id="camHint" hidden></div>
+      <div id="calib" hidden><div class="cstep" id="calStep"></div><div class="ct" id="calTitle"></div><div class="cd" id="calDesc"></div>
+        <div class="cm"><i id="calMeter"></i></div><div class="cs" id="calStat"></div>
+        <div class="row"><button class="btn small" id="calSkip">跳過這步</button><button class="btn small" id="calAll">略過校正</button></div></div>
       <div id="bossBar" hidden><span id="bossName">鐵面系主任</span><div class="bb"><i id="bossFill"></i></div></div>
       <div id="hurt"></div>
       <div id="ink"></div>
@@ -704,6 +715,7 @@ const easeOut=t=>1-Math.pow(1-t,3),easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3
 function swingTimes(w){const k=w.wt||.3;return {wind:.07+.13*k,strike:.09+.11*k,rec:.16+.26*k};}
 function startSwing(dir,power){
   const g=G;if(!g||g.state!=='play'||paused)return;
+  if(CAM.cal)return;
   const w=curWeapon();if(!MELEE(w)){attack();return;}
   const s0=g.swing;if(s0&&(s0.ph!=='rec'||s0.t<s0.T.rec*.35))return;
   const jab=!dir,dx=jab?0:dir.x,dy=jab?0:dir.y;
@@ -1313,6 +1325,7 @@ const NPC_LINES=['同學～要排隊喔','下午三點才收件！','公文還�
 function update(dt){
   const g=G;if(!g)return;
   if(g.hitstop>0){g.hitstop-=dt;updatePlayer(0);updateHud();return;}
+  if(CAM.cal){updatePlayer(0);updateHud();return;}
   g.clock+=dt;
   updateSwing(dt);
   if(g.state==='intro'){
@@ -1398,7 +1411,7 @@ function poseHands(dt){
   else if(melee){rp.set(two?.14:.24,-.33,-.44);rq.setFromUnitVectors(Yv,REST_BLADE);lp.set(-.27,-.4,-.42);}
   else{rp.set(w.id==='cannon'?.2:.18,-.32,-.45);lp.set(w.id==='cannon'?.02:-.28,-.36,-.48);}
   rp.x+=bobX;rp.y+=bobY+br;lp.x+=bobX;lp.y+=bobY-br;
-  if(CAM.on&&CAM.hand){CAM.off.lerp(tC.set((CAM.hand.x-.5)*.5,-(CAM.hand.y-.5)*.36,-clamp((CAM.hand.size-.22)*1.1,-.12,.15)),Math.min(1,dt*12||1));}
+  if(CAM.on&&CAM.hand){CAM.off.lerp(tC.set((CAM.hand.x-.5)*.5,-(CAM.hand.y-.5)*.36,-clamp((CAM.hand.size-CAL.size)*1.1,-.12,.15)),Math.min(1,dt*12||1));}
   else CAM.off.multiplyScalar(Math.max(0,1-dt*6));
   rp.add(CAM.off);
   if(s){
@@ -1423,7 +1436,11 @@ function poseHands(dt){
 /* ================== 鏡頭模式（MediaPipe 手部追蹤，影像只在瀏覽器裡處理） ================== */
 const MP_VER='0.10.14',MP_CDN=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
 const HAND_LINKS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
-const CAM={on:false,loading:false,video:null,stream:null,lm:null,hand:null,lastV:-1,lastT:0,hist:[],pinch:false,pStart:null,pCur:null,armed:true,punchArmed:true,cool:0,off:new V3(),slash:null};
+const CAL_KEY='chaixiban-cam-calib';
+const CAL={pOn:.3,pOff:.48,swing:2,rearm:.8,punch:1.22,size:.22,done:false};
+try{const c=JSON.parse(localStorage.getItem(CAL_KEY)||'null');if(c)Object.assign(CAL,c);}catch(e){}
+function saveCal(){try{localStorage.setItem(CAL_KEY,JSON.stringify(CAL));}catch(e){}}
+const CAM={cal:null,on:false,loading:false,video:null,stream:null,lm:null,hand:null,lastV:-1,lastT:0,hist:[],pinch:false,pStart:null,pCur:null,armed:true,punchArmed:true,cool:0,off:new V3(),slash:null};
 function camMsg(t){const s=$('#camState');s.hidden=!t;s.textContent=t||'';}
 function updateCamBtn(){const b=$('#bCam');b.classList.toggle('on',CAM.on);b.textContent=CAM.loading?'載入中…':CAM.on?'📷 關閉':'📷 鏡頭';$('#camPrev').hidden=!CAM.on;}
 async function toggleCam(){
@@ -1442,7 +1459,8 @@ async function toggleCam(){
       try{CAM.lm=await mod.HandLandmarker.createFromOptions(fs,opt('GPU'));}catch(e){CAM.lm=await mod.HandLandmarker.createFromOptions(fs,opt('CPU'));}
     }
     CAM.on=true;camMsg('把手舉到鏡頭前');
-    const h=$('#camHint');h.hidden=false;h.innerHTML='<b>鏡頭模式開啟！</b>把一隻手舉到鏡頭前：<br>・<b>快速揮手</b>＝往那個方向揮擊<br>・<b>捏住 → 拖曳 → 放開</b>＝沿著那條線斬下去<br>・<b>握拳往鏡頭推</b>＝直拳<br>・<b>手移到畫面左右邊緣</b>＝轉頭<br>走路照樣用鍵盤或搖桿。';
+    if(!CAL.done){startCal();CAM.loading=false;updateCamBtn();return;}
+    const h=$('#camHint');h.hidden=false;h.innerHTML='<b>鏡頭模式開啟！</b>把一隻手舉到鏡頭前：<br>・<b>快速揮手</b>＝往那個方向揮擊<br>・<b>捏住 → 拖曳 → 放開</b>＝沿著那條線斬下去<br>・<b>握拳往鏡頭推</b>＝直拳<br>・<b>手移到畫面左右邊緣</b>＝轉頭<br>走路照樣用鍵盤或搖桿。<br><small>要重新校正：暫停 → 鏡頭校正</small>';
     setTimeout(()=>{h.hidden=true;},6500);
   }catch(e){
     stopCam();
@@ -1452,9 +1470,61 @@ async function toggleCam(){
   }
   CAM.loading=false;updateCamBtn();
 }
+// 校正教學：框框 → 捏住 2 次 → 用力揮手 3 次 → 握拳往前推 → 完成
+const CAL_STEPS=['frame','pinch','wave','punch','done'];
+const CAL_TEXT={
+  frame:['把手放進框框','把一隻手（張開手掌）舉到畫面中間的虛線框框裡，停住不動 1 秒。'],
+  pinch:['捏一下','用<b>拇指碰食指</b>捏住，再張開。做 <b>2 次</b>。'],
+  wave:['用力揮手','像要打東西一樣，<b>快速用力揮手 3 次</b>，往哪個方向都可以。'],
+  punch:['握拳往前推','<b>握拳</b>，然後快速往鏡頭推一次（像出直拳）。'],
+  done:['校正完成！','已經依你的手調整好靈敏度，下次開鏡頭不用再做。想重做：暫停 → 鏡頭校正。'],
+};
+function startCal(){CAM.cal={step:'frame',hold:0,sizes:[],lastT:0};$('#camHint').hidden=true;$('#calib').hidden=false;renderCal();}
+function calNext(step){
+  const c=CAM.cal;if(!c)return;
+  Object.assign(c,{step,hold:0,count:0,mins:[],prMax:0,pin:false,cur:1,peaks:[],peak:0,inSw:false,gpeak:1,meter:0,stat:''});
+  if(step==='done'){CAL.done=true;saveCal();sfx('win');renderCal();setTimeout(()=>{if(CAM.cal&&CAM.cal.step==='done')endCal();},2600);}
+  else{sfx('coin');renderCal();}
+}
+function endCal(){CAM.cal=null;$('#calib').hidden=true;last=performance.now();}
+function renderCal(){
+  const c=CAM.cal;if(!c)return;const i=CAL_STEPS.indexOf(c.step),t=CAL_TEXT[c.step];
+  $('#calStep').textContent=c.step==='done'?'鏡頭校正':`鏡頭校正・第 ${i+1} / 4 步`;
+  $('#calTitle').textContent=t[0];$('#calDesc').innerHTML=t[1];
+  $('#calMeter').style.width=Math.round((c.step==='done'?1:clamp(c.meter||0,0,1))*100)+'%';
+  $('#calStat').textContent=c.stat||'';
+  $('#calSkip').hidden=c.step==='done';$('#calAll').textContent=c.step==='done'?'開始玩':'略過校正';
+}
+const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[b.length>>1]:0;};
+function calUpdate(o){
+  const c=CAM.cal,dt=c.lastT?(o.now-c.lastT)/1000:0;c.lastT=o.now;
+  if(c.step==='frame'){
+    const inside=Math.abs(o.x-.5)<.22&&Math.abs(o.y-.5)<.26&&!o.fist;
+    if(inside){c.hold+=dt;c.sizes.push(o.size);}else{c.hold=Math.max(0,c.hold-dt*2);}
+    c.meter=c.hold/1.2;c.stat=inside?'抓到手了，停住別動…':'有看到手，再移到框框中間';
+    if(c.hold>=1.2){CAL.size=clamp(median(c.sizes),.08,.5);calNext('pinch');return;}
+  }else if(c.step==='pinch'){
+    if(!c.pin)c.prMax=Math.max(c.prMax,o.pr);
+    if(!c.pin&&o.pr<.36&&!o.fist){c.pin=true;c.cur=o.pr;}
+    if(c.pin){c.cur=Math.min(c.cur,o.pr);if(o.pr>.5){c.pin=false;c.mins.push(c.cur);c.count++;sfx('tick');
+      if(c.count>=2){const mn=c.mins.reduce((a,b)=>a+b,0)/c.mins.length,mx=Math.max(c.prMax,.6);
+        CAL.pOn=clamp(mn+(mx-mn)*.3,.15,.42);CAL.pOff=clamp(mn+(mx-mn)*.55,CAL.pOn+.08,.7);calNext('wave');return;}}}
+    c.meter=c.count/2;c.stat=(c.pin?'捏住中！現在張開':'張開中')+`　（${c.count} / 2）`;
+  }else if(c.step==='wave'){
+    if(o.sp>1){c.peak=Math.max(c.peak,o.sp);c.inSw=true;}
+    else if(c.inSw&&o.sp<c.peak*.4){c.inSw=false;c.peaks.push(c.peak);c.peak=0;sfx('swing');
+      if(c.peaks.length>=3){const m=median(c.peaks);CAL.swing=clamp(m*.55,1.1,3.2);CAL.rearm=CAL.swing*.4;calNext('punch');return;}}
+    c.meter=Math.min(1,o.sp/3);c.stat=`已揮 ${c.peaks.length} / 3 次`+(o.sp>1?'　揮！':'');
+  }else if(c.step==='punch'){
+    if(o.fist&&o.grow>1.06)c.gpeak=Math.max(c.gpeak,o.grow);
+    else if(c.gpeak>1.06&&o.grow<1.03){CAL.punch=clamp(1+(c.gpeak-1)*.65,1.1,1.35);calNext('done');return;}
+    c.meter=Math.min(1,(c.gpeak-1)/.3);c.stat=(o.fist?'拳頭 ✓　往鏡頭推！':'先握拳');
+  }
+  renderCal();
+}
 function stopCam(){
   if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());
-  CAM.stream=null;CAM.on=false;CAM.hand=null;CAM.pinch=false;CAM.hist.length=0;camMsg('');$('#camHint').hidden=true;updateCamBtn();
+  CAM.stream=null;CAM.on=false;CAM.hand=null;CAM.cal=null;$('#calib').hidden=true;CAM.pinch=false;CAM.hist.length=0;camMsg('');$('#camHint').hidden=true;updateCamBtn();
 }
 const camCtx=$('#camPrev').getContext('2d');
 function drawCamPreview(L){
@@ -1472,7 +1542,8 @@ function camUpdate(){
   const v=CAM.video;if(v.readyState<2||v.currentTime===CAM.lastV)return;CAM.lastV=v.currentTime;
   let res;try{res=CAM.lm.detectForVideo(v,now);}catch(e){return;}
   const L=res&&res.landmarks&&res.landmarks[0];drawCamPreview(L);
-  if(!L){CAM.hand=null;CAM.hist.length=0;if(CAM.pinch)endPinch(false);camMsg('把手舉到鏡頭前');return;}
+  if(!L){CAM.hand=null;CAM.hist.length=0;if(CAM.pinch)endPinch(false);camMsg('把手舉到鏡頭前');
+    if(CAM.cal&&CAM.cal.step!=='done'){CAM.cal.stat='看不到手，把手舉到鏡頭前';if(CAM.cal.step==='frame')CAM.cal.hold=0;CAM.cal.lastT=0;renderCal();}return;}
   camMsg('');
   const P=i=>({x:1-L[i].x,y:L[i].y}),d=(a,b)=>Math.hypot((a.x-b.x)*ASP,a.y-b.y);
   const pts=[0,5,9,13,17].map(P),x=pts.reduce((s,q)=>s+q.x,0)/5,y=pts.reduce((s,q)=>s+q.y,0)/5;
@@ -1481,22 +1552,22 @@ function camUpdate(){
   const fist=curled>=3,pinchPt={x:(1-(L[4].x+L[8].x)/2),y:(L[4].y+L[8].y)/2};
   CAM.hand={x,y,size,fist};
   CAM.hist.push({x,y,size,t:now});while(CAM.hist.length&&now-CAM.hist[0].t>300)CAM.hist.shift();
+  const old=CAM.hist.find(q=>now-q.t<=140)||CAM.hist[0],dt=(now-old.t)/1000,ok=dt>=.05;
+  const grow=ok?size/old.size:1,vx=ok?(x-old.x)*ASP/dt:0,vy=ok?(y-old.y)/dt:0,sp=Math.hypot(vx,vy);
+  if(CAM.cal){if(CAM.cal.step!=='done')calUpdate({x,y,size,fist,pr,sp,grow,now});return;}
   const g=G;if(!g||g.state!=='play'||paused)return;
   const w=curWeapon();
   // 捏住 → 拖曳 → 放開
-  if(!CAM.pinch&&pr<.3&&!fist){CAM.pinch=true;CAM.pStart={...pinchPt,t:now};CAM.pCur={...pinchPt};if(!MELEE(w)&&!w.hold)attack();return;}
-  if(CAM.pinch){CAM.pCur={...pinchPt};if(pr>.48)endPinch(true);return;}
+  if(!CAM.pinch&&pr<CAL.pOn&&!fist){CAM.pinch=true;CAM.pStart={...pinchPt,t:now};CAM.pCur={...pinchPt};if(!MELEE(w)&&!w.hold)attack();return;}
+  if(CAM.pinch){CAM.pCur={...pinchPt};if(pr>CAL.pOff)endPinch(true);return;}
   CAM.cool-=.05;
-  const old=CAM.hist.find(q=>now-q.t<=140)||CAM.hist[0];const dt=(now-old.t)/1000;
-  if(dt<.05)return;
+  if(!ok)return;
   // 握拳往鏡頭推＝直拳（手在畫面裡突然變大）
-  const grow=size/old.size;
-  if(fist&&grow>1.22&&CAM.punchArmed&&CAM.cool<=0){CAM.punchArmed=false;CAM.cool=.3;startSwing(null,clamp(.8+(grow-1.2)*3,.8,1.6));return;}
-  if(grow<1.08)CAM.punchArmed=true;
+  if(fist&&grow>CAL.punch&&CAM.punchArmed&&CAM.cool<=0){CAM.punchArmed=false;CAM.cool=.3;startSwing(null,clamp(.8+(grow-CAL.punch)*3,.8,1.6));return;}
+  if(grow<1+(CAL.punch-1)*.35)CAM.punchArmed=true;
   // 快速揮手＝往那個方向揮擊
-  const vx=(x-old.x)*ASP/dt,vy=(y-old.y)/dt,sp=Math.hypot(vx,vy);
-  if(sp>2&&CAM.armed&&CAM.cool<=0){CAM.armed=false;CAM.cool=.28;startSwing({x:vx/sp,y:vy/sp},.6+Math.min(1,(sp-2)/3));}
-  if(sp<.8)CAM.armed=true;
+  if(sp>CAL.swing&&CAM.armed&&CAM.cool<=0){CAM.armed=false;CAM.cool=.28;startSwing({x:vx/sp,y:vy/sp},.6+Math.min(1,(sp-CAL.swing)/(CAL.swing*1.5)));}
+  if(sp<CAL.rearm)CAM.armed=true;
 }
 function endPinch(fire){
   const a=CAM.pStart,b=CAM.pCur;CAM.pinch=false;
@@ -1515,6 +1586,8 @@ function drawCamFx(dt){
   if(!CAM.on)return;
   const line=(a,b,alpha)=>{fx.save();fx.globalAlpha=alpha;fx.lineCap='round';fx.shadowColor='#ffd23f';fx.shadowBlur=18;
     fx.strokeStyle='#fff7d6';fx.lineWidth=7;fx.beginPath();fx.moveTo(a.x*W,a.y*H);fx.lineTo(b.x*W,b.y*H);fx.stroke();fx.restore();};
+  if(CAM.cal&&CAM.cal.step==='frame'){const h=CAM.hand,inside=h&&Math.abs(h.x-.5)<.22&&Math.abs(h.y-.5)<.26;
+    fx.save();fx.setLineDash([12,8]);fx.lineWidth=4;fx.strokeStyle=inside?'#4ade80':'#ffffff';fx.strokeRect(W*.28,H*.24,W*.44,H*.52);fx.restore();}
   if(CAM.pinch&&CAM.pStart&&CAM.pCur){line(CAM.pStart,CAM.pCur,.55);fx.fillStyle='#fff';fx.beginPath();fx.arc(CAM.pCur.x*W,CAM.pCur.y*H,6,0,7);fx.fill();}
   else if(CAM.hand){fx.strokeStyle='rgba(255,255,255,.7)';fx.lineWidth=2;fx.beginPath();fx.arc(CAM.hand.x*W,CAM.hand.y*H,10,0,7);fx.stroke();}
   if(CAM.slash){CAM.slash.t+=dt;const k=1-CAM.slash.t/.35;if(k<=0)CAM.slash=null;else line(CAM.slash.a,CAM.slash.b,k);}
@@ -1741,8 +1814,9 @@ function pauseGame(){
   Object.keys(keys).forEach(k=>keys[k]=false);
   exitLock();
   openModal(`<div class="form" role="dialog" aria-label="暫停"><h3>暫停中</h3><div class="sub">系辦助理去倒水了，趁現在喘口氣</div>
-    <div class="row"><button class="btn red" data-act="resume">繼續拆</button><button class="btn small" data-act="retry">重新開始</button><button class="btn small" data-act="map">離開這關</button></div></div>`,act=>{
+    <div class="row"><button class="btn red" data-act="resume">繼續拆</button><button class="btn small" data-act="retry">重新開始</button><button class="btn small" data-act="map">離開這關</button>${CAM.on?'<button class="btn small" data-act="cal">鏡頭校正</button>':''}</div></div>`,act=>{
       if(act==='resume')resume();
+      else if(act==='cal'){resume();startCal();}
       else if(act==='retry')startLevel(G.i);
       else{stopGame();openMap();}
   });
@@ -1930,6 +2004,8 @@ $('#bBack2').onclick=()=>{if(shopBack==='map')openMap();else show('title');};
 $('#bMute1').onclick=()=>{save.mute=!save.mute;persist();refreshCredits();if(!save.mute){ensureAudio();sfx('coin');}};
 $('#bPause').onclick=e=>{e.stopPropagation();pauseGame();};
 $('#bCam').onclick=e=>{e.stopPropagation();ensureAudio();toggleCam();};
+$('#calSkip').onclick=e=>{e.stopPropagation();const c=CAM.cal;if(!c)return;calNext(CAL_STEPS[CAL_STEPS.indexOf(c.step)+1]);};
+$('#calAll').onclick=e=>{e.stopPropagation();if(!CAM.cal)return;if(CAM.cal.step!=='done'){CAL.done=true;saveCal();}endCal();};
 
 makeTextures();buildHands();refreshCredits();
 {const img=new Image();img.onload=()=>{
