@@ -100,7 +100,7 @@ button{font:inherit;color:inherit}
   font-size:clamp(1.8rem,8vw,3.2rem);text-shadow:0 0 16px rgba(245,197,66,.6),0 4px 0 #0d0b1d;white-space:nowrap}
 #banner small{display:block;font-size:.4em;color:#fff;text-shadow:0 2px 0 #0d0b1d}
 #hurt{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(239,68,68,0) 45%,rgba(239,68,68,.8) 100%);opacity:0}
-#xh{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px #0d0b1d;pointer-events:none}
+#xh{display:none!important;position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px #0d0b1d;pointer-events:none}
 #calib{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;width:min(380px,calc(100% - 32px));background:var(--parch);color:var(--ink);border:3px solid var(--gold);border-radius:14px;padding:12px 14px;text-align:center}
 #calib .cstep{font-size:.72rem;letter-spacing:.12em;color:#6b5f8a;font-weight:900}
 #calib .ct{font-family:var(--display);font-size:1.25rem;margin:2px 0}
@@ -285,6 +285,9 @@ function makeTextures(){
     g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}});
   TEX.scorch=ctex(128,128,(x)=>{for(let k=0;k<18;k++){const a=rand(0,6.28),d=rand(0,26),cx=64+Math.cos(a)*d,cy=64+Math.sin(a)*d,r=rand(14,36),g=x.createRadialGradient(cx,cy,0,cx,cy,r);
     g.addColorStop(0,'rgba(20,12,10,.55)');g.addColorStop(1,'rgba(20,12,10,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}});
+  TEX.reticle=ctex(256,256,(x)=>{x.strokeStyle='#fff';x.lineCap='round';x.lineWidth=10;for(let k=0;k<4;k++){x.beginPath();x.arc(128,128,108,k*Math.PI/2+.3,k*Math.PI/2+Math.PI/2-.3);x.stroke();}
+    x.lineWidth=6;x.beginPath();x.arc(128,128,62,0,7);x.stroke();x.fillStyle='rgba(255,255,255,.25)';x.beginPath();x.arc(128,128,62,0,7);x.fill();
+    x.lineWidth=8;[[0,-1],[1,0],[0,1],[-1,0]].forEach(([a,b])=>{x.beginPath();x.moveTo(128+a*70,128+b*70);x.lineTo(128+a*100,128+b*100);x.stroke();});});
   TEX.crate=ctex(128,128,(x,w,h)=>{x.fillStyle='#c48a4a';x.fillRect(0,0,w,h);x.strokeStyle='#7a4f24';x.lineWidth=10;x.strokeRect(5,5,w-10,h-10);x.beginPath();x.moveTo(8,8);x.lineTo(w-8,h-8);x.stroke();});
   TEX.rune=ctex(256,256,(x,w,h)=>{x.strokeStyle='rgba(180,140,255,.9)';x.lineWidth=6;x.beginPath();x.arc(128,128,118,0,7);x.stroke();x.beginPath();x.arc(128,128,90,0,7);x.stroke();
     for(let k=0;k<6;k++){const a=k/6*6.28;x.beginPath();x.moveTo(128+Math.cos(a)*90,128+Math.sin(a)*90);x.lineTo(128+Math.cos(a+2.09)*90,128+Math.sin(a+2.09)*90);x.stroke();}});
@@ -1316,6 +1319,45 @@ function showGest(){
   const nn=H=>H.pinch?'捏住（劃一下＝斬擊）':nm(H.pose);g.textContent=`右手：${nn(HS.R)}　左手：${nn(HS.L)}`;
 }
 
+/* ================== 準星：螢幕上的瞄準環＋地上的落點標記 ================== */
+function aimers(){
+  const out=[];
+  if(CAM.on){if(CAM.cal)return out;const now=performance.now();
+    ['R','L'].forEach(sd=>{const Hs=HS[sd];if(Hs.pose==='none'||!Hs.last||now-Hs.last.t>400)return;
+      const p=(Hs.pose==='gun'||Hs.pose==='point')&&Hs.tip?Hs.tip:Hs.pinch&&Hs.pinchP?Hs.pinchP:{x:Hs.x,y:Hs.y};
+      out.push({sd,x:p.x*W,y:p.y*H,col:sd==='R'?'#ffd23f':'#7dd3fc',hex:sd==='R'?0xffd23f:0x7dd3fc});});}
+  else if(!IS_TOUCH&&mouseAim)out.push({sd:'R',x:mouseAim.x,y:mouseAim.y,col:'#ffffff',hex:0xffffff});
+  else out.push({sd:'R',x:W/2,y:H/2,col:'#ffffff',hex:0xffffff});
+  return out;
+}
+function marker(i){const g=G;g.markers=g.markers||[];if(!g.markers[i]){const m=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:TEX.reticle,transparent:true,depthWrite:false,opacity:.8}));
+  m.rotation.x=-Math.PI/2;m.renderOrder=7;m.userData.noShadow=1;g.scene.add(m);g.markers[i]=m;}return g.markers[i];}
+function drawReticle(x,y,col,lock,t){
+  fx.save();fx.translate(x,y);fx.lineCap='round';fx.shadowColor='rgba(13,11,29,.75)';fx.shadowBlur=4;
+  const c=lock?'#ff4a4a':col,r=lock?12+Math.sin(t*12)*1.5:16;fx.strokeStyle=c;fx.fillStyle=c;fx.lineWidth=2.5;
+  fx.rotate(t*(lock?4:1.4));for(let k=0;k<4;k++){fx.beginPath();fx.arc(0,0,r,k*Math.PI/2+.28,k*Math.PI/2+Math.PI/2-.28);fx.stroke();}fx.rotate(-t*(lock?4:1.4));
+  [[0,-1],[1,0],[0,1],[-1,0]].forEach(([a,b])=>{fx.beginPath();fx.moveTo(a*(r+4),b*(r+4));fx.lineTo(a*(r+11),b*(r+11));fx.stroke();});
+  fx.beginPath();fx.arc(0,0,2.6,0,7);fx.fill();
+  if(lock){const q=24;fx.lineWidth=3;[[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([a,b])=>{fx.beginPath();fx.moveTo(a*q,b*(q-8));fx.lineTo(a*q,b*q);fx.lineTo(a*(q-8),b*q);fx.stroke();});}
+  fx.restore();
+}
+function drawAims(){
+  const g=G;if(!g||g.state==='over')return;const t=g.clock,list=aimers();
+  (g.markers||[]).forEach(m=>m.visible=false);
+  list.forEach((a,i)=>{
+    const ndc=new T.Vector2(a.x/W*2-1,-(a.y/H*2-1)),hit=aimAt(ndc),foe=hit.owner&&hit.owner.foe&&!hit.owner.foe.dead?hit.owner.foe:null;
+    // 從手拉一條虛線到準星：法術會沿著這條線飛
+    const hw=handWorld(a.sd).project(camera),hx=(hw.x+1)/2*W,hy=(1-hw.y)/2*H;
+    fx.save();fx.setLineDash([5,9]);fx.lineDashOffset=-t*40;fx.strokeStyle=foe?'rgba(255,74,74,.55)':'rgba(255,255,255,.35)';fx.lineWidth=2;
+    fx.beginPath();fx.moveTo(hx,hy);fx.lineTo(a.x,a.y);fx.stroke();fx.restore();
+    drawReticle(a.x,a.y,a.col,!!foe,t);
+    // 地上的落點標記
+    let p=null;if(foe)p=v3(foe.g.position.x,.06,foe.g.position.z);else if(hit.point.y<.6&&hit.point.distanceTo(camera.position)<60)p=v3(hit.point.x,.06,hit.point.z);
+    if(p){const m=marker(i),d=p.distanceTo(camera.position),s=(foe?(foe.F.boss?3.6:1.7):1.2)*clamp(d/10,.7,2.2)*(1+Math.sin(t*6)*.06);
+      m.visible=true;m.position.copy(p);m.scale.set(s,s,1);m.rotation.z=t*1.2;m.material.color.setHex(foe?0xff4a4a:a.hex);}
+  });
+}
+
 /* ================== 畫面 ================== */
 const fxc=$('#fxc'),fx=fxc.getContext('2d');
 function render(dt){
@@ -1333,14 +1375,11 @@ function render(dt){
   if(g.flash>0){fx.fillStyle=`rgba(${g.flashC},${Math.min(.85,g.flash*.8)})`;fx.fillRect(0,0,W,H);}
   for(const e of g.foes){if(e.hp>=e.maxHp||e.F.dummy&&e.hp>=e.maxHp)continue;tmp.copy(foeCenter(e)).add(new V3(0,e.F.boss?2:.9,0)).project(camera);if(tmp.z>1)continue;
     const x=(tmp.x+1)/2*W,y=(1-tmp.y)/2*H,bw=e.F.boss?120:46;fx.fillStyle='#0d0b1d';fx.fillRect(x-bw/2-2,y-3,bw+4,8);fx.fillStyle=e.frozen>0?'#7dd3fc':'#ef4444';fx.fillRect(x-bw/2,y-1,bw*Math.max(0,e.hp/e.maxHp),4);}
-  if(CAM.on&&!CAM.cal)['R','L'].forEach(sd=>{const Hs=HS[sd];if(Hs.pose==='none')return;const p=(Hs.pose==='gun'||Hs.pose==='point')&&Hs.tip?Hs.tip:{x:Hs.x,y:Hs.y};
-    fx.strokeStyle=sd==='R'?'#ffd23f':'#7dd3fc';fx.lineWidth=2.5;fx.beginPath();fx.arc(p.x*W,p.y*H,Hs.pose==='gun'?16:11,0,7);fx.stroke();
-    if(Hs.pose==='gun'){fx.beginPath();fx.moveTo(p.x*W-22,p.y*H);fx.lineTo(p.x*W+22,p.y*H);fx.moveTo(p.x*W,p.y*H-22);fx.lineTo(p.x*W,p.y*H+22);fx.stroke();}});
+  drawAims();
   const trail=(x0,y0,x1,y1)=>{fx.save();fx.lineCap='round';fx.strokeStyle='rgba(160,185,255,.55)';fx.lineWidth=12;fx.beginPath();fx.moveTo(x0,y0);fx.lineTo(x1,y1);fx.stroke();fx.strokeStyle='#fff';fx.lineWidth=3;fx.stroke();fx.restore();};
   if(CAM.on&&!CAM.cal)['R','L'].forEach(sd=>{const Hs=HS[sd];if(Hs.pinch&&Hs.pinchS&&Hs.pinchP&&!Hs.pinchFired)trail(Hs.pinchS.x*W,Hs.pinchS.y*H,Hs.pinchP.x*W,Hs.pinchP.y*H);});
   if(drag&&drag.slash&&!drag.slashed)trail(drag.px,drag.py,drag.cx,drag.cy);
   if(CAM.cal&&CAM.cal.step==='frame'){fx.save();fx.setLineDash([12,8]);fx.lineWidth=4;fx.strokeStyle='#ffffff';fx.strokeRect(W*.28,H*.24,W*.44,H*.52);fx.restore();}
-  if(!CAM.on&&mouseAim&&!IS_TOUCH){fx.strokeStyle='#fff';fx.lineWidth=2;fx.beginPath();fx.arc(mouseAim.x,mouseAim.y,10,0,7);fx.stroke();}
 }
 let hudKey='';
 function updateHud(){
