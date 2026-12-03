@@ -58,6 +58,8 @@ button{font:inherit;color:inherit}
 /* ---------- 法術書 ---------- */
 .book{background:var(--parch);color:var(--ink);border:4px solid var(--gold);border-radius:14px;max-width:560px;width:100%;margin:auto;padding:16px 18px;box-shadow:0 8px 0 #0d0b1d}
 .book h3{font-family:var(--display);font-weight:400;margin:0 0 4px;font-size:1.5rem;text-align:center}
+.book a{color:#5b3fa8;overflow-wrap:anywhere;font-weight:700}
+.book ol{margin:6px 0;padding-left:1.3em}
 .book .note{text-align:center;color:#6b5f8a;font-size:.85rem;margin:0 0 8px}
 .sp{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:2px dashed #cdbd8f}
 .sp .ic{font-size:30px;text-align:center;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
@@ -1338,27 +1340,63 @@ const TWO={shieldT:0,raisedT:0};
 let ASP=4/3;
 function camMsg(t){const s=$('#camState');s.hidden=!t;s.textContent=t||'';}
 function updateCamBtn(){const b=$('#bCam');b.classList.toggle('on',CAM.on);b.textContent=CAM.loading?'載入中…':CAM.on?'📷 關閉鏡頭':'📷 鏡頭施法';$('#camPrev').hidden=!CAM.on;$('#gest').hidden=!CAM.on;$('#xh').hidden=CAM.on||(!!mouseAim&&!IS_TOUCH);}
+const GH_URL='https://a112070044.github.io/chaixiban/wizard/';
+const withTimeout=(pr,ms,name)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej({name}),ms))]);
+async function loadVision(){
+  // 主要來源 jsdelivr，失敗就換 unpkg
+  const srcs=[`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`,`https://unpkg.com/@mediapipe/tasks-vision@${MP_VER}`];let last;
+  for(const base of srcs){try{const mod=await withTimeout(import(`${base}/vision_bundle.mjs`),25000,'ModelTimeout');const fs=await withTimeout(mod.FilesetResolver.forVisionTasks(`${base}/wasm`),25000,'ModelTimeout');return {mod,fs};}catch(e){last=e;}}
+  throw last&&last.name?last:{name:'ModelLoad'};
+}
 async function toggleCam(){
   if(CAM.loading)return;if(CAM.on){stopCam();return;}
-  CAM.loading=true;updateCamBtn();
+  const ua=navigator.userAgent||'',inApp=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(ua),inFrame=window.self!==window.top;
+  if(!/github\.io$/.test(location.hostname)&&!/localhost|127\.0\.0\.1/.test(location.hostname)||inFrame&&!/github\.io$/.test(location.hostname)){camHelp('preview');return;}
+  if(inApp){camHelp('inapp');return;}
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camHelp('nosupport');return;}
+  CAM.loading=true;updateCamBtn();let stage='perm';
   try{
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw {name:'NoSupport'};
-    CAM.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
-    const v=CAM.video||document.createElement('video');v.setAttribute('playsinline','');v.playsInline=true;v.muted=true;v.srcObject=CAM.stream;await v.play();CAM.video=v;
+    camMsg('正在開啟相機…（如果跳出詢問，請按「允許」）');
+    try{CAM.stream=await withTimeout(navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false}),30000,'PermTimeout');}
+    catch(e){if(e&&(e.name==='OverconstrainedError'||e.name==='NotFoundError'||e.name==='NotReadableError'||e.name==='AbortError'))CAM.stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});else throw e;}
+    const v=CAM.video||document.createElement('video');v.setAttribute('playsinline','');v.playsInline=true;v.muted=true;v.srcObject=CAM.stream;await withTimeout(v.play(),10000,'NotReadableError');CAM.video=v;
     if(!CAM.lm){
-      camMsg('第一次要下載手部追蹤模型…');
-      const mod=await import(`${MP_CDN}/vision_bundle.mjs`);
-      const fs=await mod.FilesetResolver.forVisionTasks(`${MP_CDN}/wasm`);
+      stage='model';camMsg('第一次要下載手部追蹤模型（約 8MB），請稍等…');
+      const {mod,fs}=await loadVision();
       const opt=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
-      try{CAM.lm=await mod.HandLandmarker.createFromOptions(fs,opt('GPU'));}catch(e){CAM.lm=await mod.HandLandmarker.createFromOptions(fs,opt('CPU'));}
+      try{CAM.lm=await withTimeout(mod.HandLandmarker.createFromOptions(fs,opt('GPU')),30000,'ModelTimeout');}catch(e){camMsg('改用相容模式載入…');CAM.lm=await withTimeout(mod.HandLandmarker.createFromOptions(fs,opt('CPU')),40000,'ModelTimeout');}
     }
     CAM.on=true;camMsg('把手舉到鏡頭前');
     if(!CAL.done)startCal();else toast('鏡頭施法開啟！手勢請看法術書（暫停 → 法術書）');
   }catch(e){
-    stopCam();const onGh=/github\.io$/.test(location.hostname);
-    toast(e&&e.name==='NotFoundError'?'找不到鏡頭':onGh?(e&&e.name==='NotAllowedError'?'沒有允許使用相機：請在瀏覽器設定裡允許相機':'鏡頭啟動失敗，請重新整理再試一次'):'這個版本不能開相機，請改用 GitHub 版玩');
+    stopCam();const n=(e&&e.name)||'Unknown';console.error('camera error',stage,e);
+    if(stage==='model')camHelp('model',n);
+    else if(n==='NotAllowedError'||n==='SecurityError'||n==='PermissionDeniedError'||n==='NotSupportedError')camHelp('denied',n);
+    else if(n==='NotReadableError'||n==='TrackStartError'||n==='AbortError')camHelp('busy',n);
+    else if(n==='NotFoundError'||n==='DevicesNotFoundError'||n==='OverconstrainedError')camHelp('nocam',n);
+    else if(n==='PermTimeout')camHelp('timeout',n);
+    else camHelp('other',n);
   }
   CAM.loading=false;updateCamBtn();
+}
+function camHelp(kind,code){
+  const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const T_={
+    preview:['這個網址不能用鏡頭',`預覽版因為安全限制不能開相機。<br>請改開 GitHub 版：<br><a href="${GH_URL}" target="_blank" rel="noopener">${GH_URL}</a>`],
+    inapp:['請換瀏覽器開',`你現在是在 LINE／IG／FB 等 App 裡面開的網頁，這種內建瀏覽器不能用相機。<br>請按右上角「⋯」→「用${iOS?' Safari':'瀏覽器'}開啟」，或把網址貼到 ${iOS?'Safari':'Chrome'}：<br><a href="${GH_URL}" target="_blank" rel="noopener">${GH_URL}</a>`],
+    nosupport:['這個瀏覽器不支援相機',`請改用最新版的 ${iOS?'Safari':'Chrome 或 Edge'} 開啟。`],
+    denied:['相機被封鎖了',iOS?`<ol><li>打開 iPhone「設定」→「Safari」→「相機」→ 選「允許」（或「詢問」）</li><li>回到網頁重新整理，再按「📷 鏡頭施法」</li></ol>`:
+      `<ol><li>點網址列最左邊的 <b>🔒 鎖頭</b>（或「調整」圖示）</li><li>把「相機」改成 <b>允許</b></li><li>按 F5 重新整理，再按「📷 鏡頭施法」</li></ol>如果還是不行：Windows 的「設定」→「隱私權與安全性」→「相機」，確認「讓應用程式存取相機」和「讓桌面應用程式存取相機」都有打開。`],
+    busy:['鏡頭被別的程式佔用',`請關掉正在用鏡頭的程式（例如 Zoom、Teams、Google Meet、LINE 視訊、其他開著這個遊戲的分頁），再按「再試一次」。<br>筆電的鏡頭如果有實體遮蓋片或快捷鍵開關，也確認一下有打開。`],
+    nocam:['找不到鏡頭','這台裝置好像沒有鏡頭，或鏡頭被關掉了。外接鏡頭的話，請重新插拔再試一次。'],
+    timeout:['還在等你允許相機','瀏覽器應該有跳出詢問相機的小視窗（通常在網址列附近），請按「允許」。沒看到的話按「再試一次」。'],
+    model:['手部追蹤模型下載失敗',`可能是網路擋住了模型下載（學校、公司的網路常會擋）。<ol><li>換一個網路（例如手機熱點）</li><li>重新整理後再按「📷 鏡頭施法」</li></ol>`],
+    other:['鏡頭開不起來','請重新整理網頁再試一次；如果還是不行，把下面的錯誤代碼截圖給我。'],
+  }[kind];
+  const wasPaused=paused;if(G&&G.state!=='over')paused=true;
+  openModal(`<div class="book"><h3>📷 ${T_[0]}</h3><div style="font-size:.95rem;line-height:1.7;margin:8px 0">${T_[1]}</div>
+    ${code?`<p class="note">錯誤代碼：${code}</p>`:''}<div class="row"><button class="btn gold" data-act="retry">再試一次</button><button class="btn" data-act="close">先不用鏡頭</button></div></div>`,
+    act=>{closeModal();paused=wasPaused;lastTs=performance.now();if(act==='retry')toggleCam();});
 }
 function stopCam(){if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;CAM.on=false;CAM.cal=null;$('#calib').hidden=true;HS.R=newHS();HS.L=newHS();camMsg('');updateCamBtn();}
 // 校正：框框（記住手的大小）→ 用力揮手（揮擊門檻）
