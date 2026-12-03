@@ -240,7 +240,7 @@ function sfx(k,f){
 /* ================== 3D 基礎 ================== */
 const cv=$('#cv');
 let renderer=null;
-try{renderer=new T.WebGLRenderer({canvas:cv,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.autoClear=false;renderer.localClippingEnabled=true;renderer.shadowMap.enabled=!IS_TOUCH;renderer.shadowMap.type=T.PCFSoftShadowMap;}catch(e){renderer=null;}
+try{renderer=new T.WebGLRenderer({canvas:cv,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.autoClear=false;renderer.localClippingEnabled=true;renderer.shadowMap.enabled=!IS_TOUCH;renderer.shadowMap.type=T.PCFSoftShadowMap;}catch(e){renderer=null;}
 let SHADOWS=!IS_TOUCH&&!!renderer,USE_BLOOM=true;const NOAUTO=/[?&](test|hq)\b/.test(location.search);
 const camera=new T.PerspectiveCamera(70,1,.05,200);camera.rotation.order='YXZ';let BASE_FOV=70;
 // 發光後製（Bloom）：讓火、電、爆炸真的「亮」起來
@@ -340,7 +340,7 @@ function buildScene(){
   const scene=new T.Scene();scene.fog=new T.Fog(0xbcd6e8,50,180);
   const hemi=new T.HemisphereLight(0xdcecff,0x5a7a4a,.62);scene.add(hemi);scene.userData.hemi=hemi;
   const sun=new T.DirectionalLight(0xfff0d0,.8);sun.position.set(-40,30,-26);sun.target.position.set(0,0,-14);scene.add(sun,sun.target);
-  if(SHADOWS){sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc=sun.shadow.camera;sc.left=-32;sc.right=32;sc.top=32;sc.bottom=-32;sc.near=5;sc.far=120;sun.shadow.bias=-.0005;sun.shadow.normalBias=.03;}
+  if(SHADOWS){sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);const sc=sun.shadow.camera;sc.left=-32;sc.right=32;sc.top=32;sc.bottom=-32;sc.near=5;sc.far=120;sun.shadow.bias=-.0005;sun.shadow.normalBias=.03;}
   const sky=new T.Mesh(new T.SphereGeometry(190,32,18),new T.MeshBasicMaterial({map:TEX.sky,side:T.BackSide,fog:false}));sky.userData.noShadow=1;scene.add(sky);scene.userData.sky=sky;scene.userData.sun=sun;
   {const sd=new T.Sprite(new T.SpriteMaterial({map:TEX.glow,color:0xfff4d0,fog:false,depthWrite:false}));sd.position.set(-140,105,-90);sd.scale.setScalar(55);scene.add(sd);}
   // 地面：細分格子＋大範圍深淺變化，看起來不會一格一格重複
@@ -383,7 +383,7 @@ function buildScene(){
   // 會隨風擺動的草（一次畫上千根）
   {const bg=new T.ConeGeometry(.045,.42,3);bg.translate(0,.21,0);const gm=new T.MeshLambertMaterial({color:0xffffff});
     gm.onBeforeCompile=sh=>{sh.uniforms.uT=UT;sh.vertexShader='uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat ph=instanceMatrix[3].x*.6+instanceMatrix[3].z*.4;transformed.x+=sin(uT*1.8+ph)*position.y*.35;transformed.z+=cos(uT*1.3+ph)*position.y*.2;\n#endif');};
-    const N=IS_TOUCH?1800:6000,im=new T.InstancedMesh(bg,gm,N),o=new T.Object3D(),c=new T.Color();let n=0;
+    const N=IS_TOUCH?1400:4000,im=new T.InstancedMesh(bg,gm,N),o=new T.Object3D(),c=new T.Color();let n=0;
     for(let t=0;t<N*3&&n<N;t++){const x=rand(-30,30),z=rand(-42,14);if((Math.abs(x)<2.4&&z<2)||Math.hypot(x,z)<4.5)continue;
       o.position.set(x,0,z);o.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));const s=rand(.6,1.5);o.scale.set(s,s*rand(.7,1.3),s);o.updateMatrix();im.setMatrixAt(n,o.matrix);
       c.setHex(pick([0x5fae4c,0x6fbf5a,0x7fcd68,0x4e9a3f,0x8ad46f]));im.setColorAt(n,c);n++;}
@@ -470,7 +470,7 @@ function fracture(group,center,pow){
       const pcs=splitDims(size.x,size.y,size.z);budget-=pcs.length;
       pcs.forEach(pc=>{const pg=new T.BoxGeometry(pc.s[0],pc.s[1],pc.s[2]),pm=new T.Mesh(pg,m.material),o=new T.Mesh(pg,OUTL);
         o.scale.set((pc.s[0]+.04)/pc.s[0],(pc.s[1]+.04)/pc.s[1],(pc.s[2]+.04)/pc.s[2]);pm.add(o);
-        addFrag(pm,new V3(pc.c[0]+ctr.x,pc.c[1]+ctr.y,pc.c[2]+ctr.z).applyMatrix4(mw),q,sc,new V3(pc.s[0],pc.s[1],pc.s[2]),center,pow);});
+        addFrag(pm,new V3(pc.c[0]+ctr.x,pc.c[1]+ctr.y,pc.c[2]+ctr.z).applyMatrix4(mw),q,sc,new V3(pc.s[0],pc.s[1],pc.s[2]),center,pow);});geo.dispose();
     }else{geo.translate(-ctr.x,-ctr.y,-ctr.z);addFrag(m,ctr.clone().applyMatrix4(mw),q,sc,size,center,pow);}
   });
   if(group.parent)group.parent.remove(group);
@@ -507,7 +507,7 @@ function sliceObject(root,n,pt,dir,cutCol,mass){
   const g=G;root.updateMatrixWorld(true);root.traverse(o=>{delete o.userData.owner;});
   const bb=new T.Box3().setFromObject(root),size=bb.getSize(new V3()),ctr=bb.getCenter(new V3());
   const ext=Math.abs(n.x)*size.x+Math.abs(n.y)*size.y+Math.abs(n.z)*size.z;
-  const olds=[];root.traverse(o=>{if(o.isMesh&&o.material!==OUTL)olds.push(o.material);});
+  const olds=[],pair={n:0,geos:new Set()};root.traverse(o=>{if(o.isMesh){if(o.material!==OUTL)olds.push(o.material);pair.geos.add(o.geometry);}});
   [1,-1].forEach(s=>{
     const half=root.clone(true),nn=n.clone().multiplyScalar(s),plane=new T.Plane().setFromNormalAndCoplanarPoint(nn,pt),mats=[];
     half.traverse(o=>{if(o.isMesh){o.material=cutMat(o.material,plane,cutCol);mats.push(o.material);o.castShadow=SHADOWS&&!o.userData.ol;}});
@@ -520,12 +520,12 @@ function sliceObject(root,n,pt,dir,cutCol,mass){
       const v=nn.clone().multiplyScalar(rand(2.5,4.5)).addScaledVector(dir,rand(3,6)).add(v3(0,rand(1.5,3.5),0));body.velocity.set(v.x,v.y,v.z);
       const av=new V3().crossVectors(dir,nn).multiplyScalar(rand(3,7));body.angularVelocity.set(av.x,av.y,av.z);
       body.linearDamping=.05;body.angularDamping=.2;body.allowSleep=true;body.sleepSpeedLimit=.2;g.world.addBody(body);}
-    g.halves.push({pivot,body,plane,local,mats,t:0});
+    g.halves.push({pivot,body,plane,local,mats,t:0,pair});
   });
   if(root.parent)root.parent.remove(root);olds.forEach(m=>m.dispose());
   while(g.halves.length>(IS_TOUCH?10:22))removeHalf(g.halves[0]);
 }
-function removeHalf(h){const g=G;rmBody(h.body);g.scene.remove(h.pivot);h.mats.forEach(m=>m.dispose());g.halves.splice(g.halves.indexOf(h),1);}
+function removeHalf(h){const g=G;rmBody(h.body);g.scene.remove(h.pivot);h.mats.forEach(m=>m.dispose());g.halves.splice(g.halves.indexOf(h),1);if(h.pair&&++h.pair.n>=2)h.pair.geos.forEach(q=>q.dispose());}
 function updateHalves(dt){
   for(const h of G.halves.slice()){h.t+=dt;
     if(h.body){if(h.t>5.5||h.body.position.y<-5){rmBody(h.body);h.body=null;}else{h.pivot.position.copy(h.body.position);h.pivot.quaternion.set(h.body.quaternion.x,h.body.quaternion.y,h.body.quaternion.z,h.body.quaternion.w);}}
@@ -1176,10 +1176,14 @@ function ambient(dt){const g=G,u=g.scene.userData;
   if(Math.random()<dt*10){const a=g.yaw+rand(-.7,.7),r=rand(3,16);P(g.fx.add,v3(-Math.sin(a)*r,rand(.3,3),-Math.cos(a)*r),v3(rand(-.2,.2),rand(-.05,.15),rand(-.2,.2)),rand(3,5),.06,.06,0xfff2c0,0xfff2c0,0xfff2c0,.45,1,0);}
 }
 const PERF={acc:0,n:0,t:0,lvl:0};
-function perfTick(dt){if(NOAUTO||!G)return;PERF.acc+=dt;PERF.n++;PERF.t+=dt;if(PERF.t<3)return;const avg=PERF.acc/PERF.n;PERF.acc=PERF.n=PERF.t=0;
-  if(avg>.036&&PERF.lvl<2){PERF.lvl++;
-    if(SHADOWS){SHADOWS=false;renderer.shadowMap.enabled=false;G.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});}
-    else USE_BLOOM=false;}}
+function perfTick(dt){if(NOAUTO||!G)return;PERF.acc+=dt;PERF.n++;PERF.t+=dt;if(PERF.t<2.5)return;const avg=PERF.acc/PERF.n;PERF.acc=PERF.n=PERF.t=0;
+  if(avg>.03&&PERF.lvl<3){PERF.lvl++;lowerQuality();}}
+function lowerQuality(){
+  if(SHADOWS){SHADOWS=false;renderer.shadowMap.enabled=false;if(G)G.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});}
+  else if(USE_BLOOM)USE_BLOOM=false;
+  else if(renderer.getPixelRatio()>1){renderer.setPixelRatio(1);resize();}
+  if(!PERF.told){PERF.told=1;toast('偵測到有點卡，已自動降低畫質讓遊戲更順');}
+}
 function update(dt){
   const g=G;if(!g)return;
   if(g.slowT>0){g.slowT-=dt;dt*=.28;}
@@ -1474,6 +1478,27 @@ function showGest(){
   const nn=H=>H.pinch?'捏住（劃一下＝斬擊）':nm(H.pose);g.textContent=`右手：${nn(HS.R)}　左手：${nn(HS.L)}`;
 }
 
+/* 開場先把所有特效的畫法編譯好，避免第一次放某招時卡住 */
+function warmShaders(scene){
+  if(!renderer)return;const g=new T.Group();g.position.set(0,1.5,-6);const B=new T.BoxGeometry(1,1,1);
+  const add=m=>{m.frustumCulled=false;g.add(m);return m;};
+  add(energyBall(.3,0xffffff,0xff0000,0xffffff,0xff0000));
+  add(new T.Mesh(RING_GEO,ringMat(0xffffff)));add(new T.Mesh(SLASH_GLOW,slashMat(0xffffff)));add(new T.Mesh(RING_GEO,crescentMat(0xffffff)));
+  add(new T.Mesh(RING_GEO,new T.MeshBasicMaterial({map:TEX.mcircle,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})));
+  add(new T.Mesh(RING_GEO,new T.MeshBasicMaterial({map:TEX.scorch,transparent:true,depthWrite:false})));
+  add(new T.Mesh(RING_GEO,new T.MeshBasicMaterial({map:TEX.glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending})));
+  add(new T.Mesh(RING_GEO,new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false})));
+  add(new T.Mesh(RING_GEO,new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})));
+  add(new T.Sprite(new T.SpriteMaterial({map:TEX.glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending})));
+  add(new T.Sprite(new T.SpriteMaterial({map:TEX.glow,transparent:true})));
+  add(new T.Mesh(B,new T.MeshLambertMaterial({color:0xbfefff,emissive:0x1a4a70,transparent:true,opacity:.5,depthWrite:false})));
+  add(new T.Mesh(B,new T.MeshLambertMaterial({color:0x2b1a12,emissive:0x3a1005})));
+  const side=new T.MeshLambertMaterial({color:0xb91c1c,emissive:0x5a0010}),face=new T.MeshBasicMaterial({map:curseTex()});add(new T.Mesh(B,[side,side,side,side,face,face]));
+  const pl=new T.Plane(new V3(0,1,0),-100);
+  [new T.MeshLambertMaterial({color:0xffffff}),new T.MeshLambertMaterial({color:0xffffff,emissive:0x111111}),new T.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.8})].forEach(m=>{const me=add(new T.Mesh(B,cutMat(m,pl,0xffffff)));me.castShadow=SHADOWS;});
+  add(new T.Mesh(B,cutMat(OUTL,pl,0)));
+  scene.add(g);try{renderer.compile(scene,camera);}catch(e){}scene.remove(g);
+}
 /* ================== 準星：螢幕上的瞄準環＋地上的落點標記 ================== */
 function aimers(){
   const out=[];
@@ -1522,7 +1547,7 @@ function drawAims(){
 /* ================== 畫面 ================== */
 const fxc=$('#fxc'),fx=fxc.getContext('2d');
 function render(dt){
-  if(!renderer||!G)return;
+  if(!renderer||!G||CTX_LOST)return;
   const g=G;PSCALE.value=H*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));
   if(composer&&USE_BLOOM){RPASS.scene=g.scene;composer.render(dt);}else{renderer.setRenderTarget(null);renderer.clear();renderer.render(g.scene,camera);}
   renderer.setRenderTarget(null);renderer.clearDepth();renderer.render(handScene,camera);
@@ -1567,8 +1592,12 @@ let raf=0,lastTs=0;
 let errShown=0;
 function safe(fn,a){try{fn(a);}catch(e){console.error(e);if(performance.now()-errShown>8000){errShown=performance.now();toast('出了點小錯（遊戲會繼續）：'+String(e&&e.message||e).slice(0,80));}}}
 function loop(ts){raf=requestAnimationFrame(loop);const raw=(ts-lastTs)/1000||0,dt=Math.min(.05,raw);lastTs=ts;if(G&&!paused&&raw<.5)perfTick(raw);if(G&&!paused)safe(update,dt);safe(camUpdate);safe(render,dt);}
-function resize(){const r=$('#stage').getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);if(renderer)renderer.setSize(W,H,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(W,H);if(IS_TOUCH)BLOOM.setSize(W/2,H/2);}camera.aspect=W/H;BASE_FOV=W/H<1?82:70;camera.fov=BASE_FOV;camera.updateProjectionMatrix();}
+function resize(){const r=$('#stage').getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);if(renderer)renderer.setSize(W,H,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(W,H);BLOOM.setSize(W/2,H/2);}camera.aspect=W/H;BASE_FOV=W/H<1?82:70;camera.fov=BASE_FOV;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe($('#stage'));
+let CTX_LOST=false;
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();CTX_LOST=true;if(G&&G.state!=='over'&&!paused)pauseGame();toast('顯示卡忙不過來，畫面暫停中…');},false);
+cv.addEventListener('webglcontextrestored',()=>{CTX_LOST=false;PERF.lvl=3;SHADOWS=false;renderer.shadowMap.enabled=false;USE_BLOOM=false;renderer.setPixelRatio(1);resize();
+  toast('畫面恢復了，已降低畫質重新開始');if(G)startGame(G.practice);},false);
 function show(id){['title','game'].forEach(s=>$('#'+s).hidden=s!==id);refreshTitle();}
 function refreshTitle(){$('#bMute').textContent='音效：'+(save.mute?'關':'開');$('#bMild').textContent='溫和版：'+(save.mild?'開':'關');$('#best').textContent=save.best?`最佳紀錄：撐到第 ${save.best} 波`:'';}
 function disposeScene(sc){if(!sc)return;sc.traverse(o=>{if(o.geometry&&o.geometry!==CHUNK_GEO)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m===OUTL||Object.values(matCache).includes(m))return;if(m.map&&m.map!==CURSE_T&&!Object.values(TEX).includes(m.map))m.map.dispose();m.dispose();});}});}
@@ -1582,6 +1611,7 @@ function startGame(practice){
     foes:[],props:[],projs:[],bolts:[],frags:[],parts:[],texts:[],timers:[],ice:null,sinking:[],halves:[],charges:[],fading:[],sigils:[],tornados:[],slashPow:0,slashVec:null,slashArm:0,cut:null,clock:0,flashC:'220,240,255',fovKick:0,slowT:0,darkT:0,darkV:0,shake:0,hurtFx:0,flash:0,hitstop:0,yaw:0,pitch:-.05,state:'fight',queue:[],spawnT:0};
   G.fx=makeFX(scene);
   G.props=placeProps(scene,defaultProps());
+  warmShaders(scene);
   resize();
   if(practice){G.state='practice';[[-4,-9],[0,-12],[4,-9],[-2,-17],[2.5,-20]].forEach(([x,z])=>spawnFoe('dummy',x,z));banner('練習場','魔力無限，慢慢試每個法術');}
   else startWave();
@@ -1666,7 +1696,7 @@ $('#calSkip').onclick=e=>{e.stopPropagation();if(CAM.cal)calNext(CAM.cal.step===
 $('#calAll').onclick=e=>{e.stopPropagation();if(!CAM.cal)return;if(CAM.cal.step!=='done'){CAL.done=true;saveCal();}endCal();};
 
 makeTextures();buildHands();buildBook();refreshTitle();
-if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera};
+if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera,renderer};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{}).catch(()=>{});
 })();
 </script>
