@@ -187,8 +187,36 @@ button{font:inherit;color:inherit}
 .res td{padding:7px 10px;border-bottom:1px solid var(--goldA);font-variant-numeric:tabular-nums}
 .res td:first-child{color:var(--cream2)}.res td:last-child{text-align:right;font-family:var(--display);color:var(--gold2)}
 .res{width:100%;border-collapse:collapse;margin:8px 0 14px}
+/* 手勢提示：跟著手出現的小標籤 */
+#hint{position:absolute;left:0;top:0;z-index:3;pointer-events:none;max-width:min(300px,80vw);padding:6px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--gold);
+  color:var(--cream);font-size:.82rem;line-height:1.45;text-align:center;opacity:0;transition:opacity .15s cubic-bezier(.3,0,1,1)}
+#hint.show{opacity:1;transition:opacity .22s cubic-bezier(.2,0,0,1)}
+#hint b{color:var(--gold2);font-family:var(--display)}
+/* 修習清單（練習場） */
+#drill{pointer-events:none;background:var(--panel);border:1px solid var(--goldA);border-radius:12px;padding:8px 10px 6px;min-width:128px;max-width:200px}
+#drill .dt{font-family:var(--display);font-weight:700;font-size:.74rem;letter-spacing:.14em;color:var(--gold2);margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+#drill .dr{display:grid;grid-template-columns:20px 1fr 14px;align-items:center;gap:6px;padding:2px 4px;border-radius:8px;font-size:.74rem;color:var(--cream2);transition:background .25s}
+#drill .dr .ico{width:20px;height:20px}
+#drill .dr .ck{color:var(--gold2);font-weight:700;text-align:center}
+#drill .dr.ok{color:var(--cream)}
+#drill .dr.fo{background:rgba(216,182,94,.16);box-shadow:inset 0 0 0 1px var(--gold)}
+#drill .dr.pop{animation:dpop .5s cubic-bezier(.2,0,0,1)}
+@keyframes dpop{30%{background:rgba(240,213,140,.45)}}
+#drill .fg{font-size:.68rem;color:var(--cream2);padding:2px 4px 4px 30px;line-height:1.4}
+/* 手勢圖解 */
+.diag{display:block;height:40px;width:auto;margin-top:6px}
+.sp .go{white-space:nowrap}
+.sp .lrn{color:var(--gold2);font-size:.72rem;margin-left:6px}
+.seg{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.seg .btn.on{background:var(--gold);color:var(--navy)}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--goldA);flex-wrap:wrap}
+.setrow .lb{font-family:var(--display);font-weight:700;letter-spacing:.12em}
+.setrow .ds{font-size:.78rem;color:var(--cream2);flex-basis:100%;margin-top:-4px}
+.news li{margin:6px 0;line-height:1.6}.news li b{color:var(--gold2);font-family:var(--display)}
+.news .tag{display:inline-block;font-size:.66rem;padding:0 6px;border:1px solid var(--gold);border-radius:999px;color:var(--gold2);margin-right:6px;vertical-align:1px}
+@media (prefers-reduced-motion:reduce){#hint,#drill .dr{transition:none}#drill .dr.pop{animation:none}}
 /* 首屏時只顯示場景，藏起遊戲介面 */
-.atmenu .hud,.atmenu #spells,.atmenu #camBox,.atmenu #banner,.atmenu #fxc,.atmenu #fx{display:none!important}
+.atmenu .hud,.atmenu #spells,.atmenu #camBox,.atmenu #hint,.atmenu #banner,.atmenu #fxc,.atmenu #fx{display:none!important}
 .atmenu #title{display:flex}#app:not(.atmenu) #title{display:none}
 @media (max-width:560px){.sb{width:50px;height:50px}#spells{gap:17px}#camPrev{width:100px;height:75px}.ibtn span{display:none}.ibtn{padding:0;width:38px;justify-content:center}.bar{grid-template-columns:26px 8px 1fr 8px 28px}.wv{min-width:52px}}
 @media (prefers-reduced-motion:reduce){.btn,.sb,.sb .ico,.toast,.bar .tr i,.bar .tr b{transition:none}.sb.flash .ico,.sb.ready .ico,#bUlt.shine .tr::after{animation:none}#loading svg{animation:none}
@@ -206,7 +234,8 @@ button{font:inherit;color:inherit}
       <div id="fx"></div>
       <div id="xh"></div>
       <div id="hurt"></div>
-      <div id="camBox"><canvas id="camPrev" width="160" height="120" hidden></canvas><span id="camState" hidden></span><span id="gest" hidden></span></div>
+      <div id="camBox"><canvas id="camPrev" width="160" height="120" hidden></canvas><span id="camState" hidden></span><span id="gest" hidden></span><div id="drill" hidden></div></div>
+      <div id="hint" role="status"></div>
       <div id="spells"></div>
       <div id="banner"></div>
       <div id="calib" hidden><div class="cstep" id="calStep"></div><div class="ct" id="calTitle"></div><div class="cd" id="calDesc"></div>
@@ -241,6 +270,7 @@ button{font:inherit;color:inherit}
       <div class="row">
         <button class="btn text" id="bMute">音效：開</button>
         <button class="btn text" id="bMild">溫和版：關</button>
+        <button class="btn text" id="bSet">設定</button>
       </div>
       <div class="best" id="best"></div>
     </div>
@@ -296,7 +326,7 @@ function selSpell(id,ms=1100){document.querySelectorAll('.sb').forEach(b=>b.clas
 
 /* ================== 存檔 ================== */
 const SKEY='wizard-save-v1';
-const save={best:0,mute:false,mild:false};
+const save={best:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:''};
 try{Object.assign(save,JSON.parse(localStorage.getItem(SKEY)||'{}'));}catch(e){}
 function persist(){try{localStorage.setItem(SKEY,JSON.stringify(save));}catch(e){}}
 
@@ -1118,7 +1148,7 @@ function canCast(s){
   return true;
 }
 function payCast(s){const g=G;g.cds[s.id]=s.cd;if(s.ult){if(!g.practice)g.ult=0;}else if(!g.practice)g.mp-=s.cost;
-  const b=document.querySelector(`.sb[data-id="${s.id}"]`);if(b){b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');}selSpell(s.id);
+  const b=document.querySelector(`.sb[data-id="${s.id}"]`);if(b){b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');}selSpell(s.id);markLearned(s.id);
   floatText(camera.position.clone().addScaledVector(camera.getWorldDirection(new V3()),2).add(new V3(0,.55,0)),spellName(s)+'！','#fff',26,.8);}
 function cast(id,ndc,sd,pow=0){
   const s=SP[id];if(!canCast(s))return false;
@@ -1327,7 +1357,7 @@ function ambient(dt){const g=G,u=g.scene.userData;
 }
 const PERF={acc:0,n:0,t:0,lvl:0};
 function perfTick(dt){if(NOAUTO||!G)return;PERF.acc+=dt;PERF.n++;PERF.t+=dt;if(PERF.t<2.5)return;const avg=PERF.acc/PERF.n;PERF.acc=PERF.n=PERF.t=0;
-  if(avg>.03&&PERF.lvl<3){PERF.lvl++;lowerQuality();}}
+  const cp=fpsCap(),thr=cp?Math.max(.03,1.3/cp):.03;if(avg>thr&&PERF.lvl<3){PERF.lvl++;lowerQuality();}}
 function lowerQuality(){
   if(SHADOWS){SHADOWS=false;renderer.shadowMap.enabled=false;if(G)G.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});}
   else if(USE_BLOOM)USE_BLOOM=false;
@@ -1650,6 +1680,7 @@ function camHand(sd,f,now,isPrim){
   if(sp<CAL.swing*.4)H.armed=true;
   // 比中指停一下：幹字砲
   if(H.pose==='middle'&&!H.fired&&now-H.poseT>240){H.fired=true;if(cast('curse',nd(x,y),sd))H.castT=now;}
+  hintTick(sd,H,now,vx,vy);
 }
 function onPose(sd,H,now){
   const g=G;if(!g||g.state==='over'||paused)return;
@@ -1660,6 +1691,7 @@ function onPose(sd,H,now){
   if(H.pose==='open'&&H.prevPose==='fist'&&H.prevDur>150&&H.prevDur<6000&&!H.pinch&&now-(H.pinchT||0)>600){if(cast('fire',nd(H.x,H.y),sd,clamp((H.prevDur-150)/1500,0,1)))H.castT=now;}
   // 雷擊：手槍手勢 → 拇指壓下（變成只剩食指）
   if(H.pose==='point'&&H.prevPose==='gun'&&H.prevDur>80){const t=H.tip||{x:H.x,y:H.y};if(cast('zap',nd(t.x,t.y),sd))H.castT=now;}
+  hintPose(sd,H,now);
 }
 function twoHand(now){
   const R=HS.R,L=HS.L,g=G;if(!g||g.state==='over'||paused)return;
@@ -1670,6 +1702,7 @@ function twoHand(now){
   if(both&&R.y<.3&&L.y<.3){TWO.raisedT=now;TWO.raisedY=Math.min(TWO.raisedY==null||now-TWO.raisedT>900?9:TWO.raisedY,(R.y+L.y)/2);}
   if(TWO.raisedT&&now-TWO.raisedT>900){TWO.raisedT=0;TWO.raisedY=null;}
   if(TWO.raisedT&&both&&(R.y+L.y)/2-TWO.raisedY>.22&&(R.vy||0)>.5&&(L.vy||0)>.5){TWO.raisedT=0;TWO.raisedY=null;cast('meteor',new T.Vector2(((R.x+L.x)/2)*2-1,0),'R');}
+  hintTwo(now);
 }
 function showGest(){
   const g=$('#gest');if(!CAM.on)return;
@@ -1764,7 +1797,7 @@ function render(dt){
   if(g.flash>0){fx.fillStyle=`rgba(${g.flashC},${Math.min(.85,g.flash*.8)})`;fx.fillRect(0,0,W,H);}
   for(const e of g.foes){if(e.hp>=e.maxHp||e.F.dummy&&e.hp>=e.maxHp)continue;tmp.copy(foeCenter(e)).add(new V3(0,e.F.boss?2:.9,0)).project(camera);if(tmp.z>1)continue;
     const x=(tmp.x+1)/2*W,y=(1-tmp.y)/2*H,bw=e.F.boss?120:46;fx.fillStyle='rgba(18,23,51,.85)';fx.fillRect(x-bw/2-2,y-3,bw+4,8);fx.fillStyle=e.F.boss?'#f0d58c':'#f3e9d2';fx.fillRect(x-bw/2,y-1,bw*Math.max(0,e.hp/e.maxHp),4);}
-  drawAims();
+  drawAims();placeHint();
   const trail=(x0,y0,x1,y1)=>{fx.save();fx.lineCap='round';fx.strokeStyle='rgba(216,182,94,.45)';fx.lineWidth=12;fx.beginPath();fx.moveTo(x0,y0);fx.lineTo(x1,y1);fx.stroke();fx.strokeStyle='#f3e9d2';fx.lineWidth=3;fx.stroke();fx.restore();};
   if(CAM.on&&!CAM.cal)['R','L'].forEach(sd=>{const Hs=HS[sd];if(Hs.pinch&&Hs.pinchS&&Hs.pinchP&&!Hs.pinchFired)trail(Hs.pinchS.x*W,Hs.pinchS.y*H,Hs.pinchP.x*W,Hs.pinchP.y*H);});
   if(drag&&drag.slash&&!drag.slashed)trail(drag.px,drag.py,drag.cx,drag.cy);
@@ -1792,11 +1825,85 @@ function buildSpellBar(){
     b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();ensureAudio();selSpell(s.id);if(s.id==='slash'&&IS_TOUCH&&!CAM.on){G.slashArm=G.slashArm?0:performance.now();updateArm();if(G.slashArm)toast('往畫面劃一下＝斬擊');return;}cast(s.id,mouseAimNdc(),'R');});box_.appendChild(b);});
 }
 
+/* ================== 手勢提示：做到一半或做錯時，告訴玩家差在哪 ================== */
+const HINT={t:0,last:{},sd:null};
+function hint(sd,msg,key){if(!G||G.menu)return;const now=performance.now();if(HINT.last[key]&&now-HINT.last[key]<7000)return;HINT.last[key]=now;HINT.sd=sd;
+  const el=$('#hint');el.innerHTML=msg;el.classList.add('show');clearTimeout(HINT.t);HINT.t=setTimeout(()=>el.classList.remove('show'),2800);placeHint();}
+function placeHint(){const el=$('#hint');if(!el.classList.contains('show'))return;let x=W/2,y=H*.62;const Hs=HINT.sd&&HS[HINT.sd];
+  if(CAM.on&&Hs&&Hs.last&&performance.now()-Hs.last.t<500){x=Hs.x*W;y=Hs.y*H+48;}
+  const w=el.offsetWidth||200,h=el.offsetHeight||30;x=clamp(x-w/2,10,W-w-74);y=clamp(y,84,H-h-14);el.style.transform=`translate(${x}px,${y}px)`;}
+function hintTick(sd,H,now,vx,vy){
+  if(!G||G.menu||G.state==='over'||paused)return;const dur=now-H.poseT,sw=CAL.swing;
+  if(H.pose==='other'&&dur>1000)hint(sd,'手勢還沒認出來：試試<b>握拳</b>、<b>張開</b>或<b>比手槍</b>','other');
+  else if(H.pose==='victory'&&dur>800)hint(sd,'YA 不是法術。雷擊要<b>比手槍</b>（食指＋拇指），再把拇指壓下','victory');
+  else if(H.pose==='gun'&&dur>1800)hint(sd,'很好！現在<b>把拇指往下壓</b>就會放出雷擊','gunhold');
+  else if(H.pose==='fist'&&!H.pinch&&dur>2200)hint(sd,'蓄力滿了！<b>把手整個張開</b>就會發射火球','fisthold');
+  else if(H.pose==='point'&&dur>1500&&H.prevPose!=='gun')hint(sd,'雷擊要先<b>比手槍</b>（拇指翹起），再把拇指壓下','pointonly');
+  if(H.pinch&&!H.pinchFired&&H.pinchT0&&now-H.pinchT0>2000)hint(sd,'捏住了！<b>往一個方向劃</b>就會放斬擊','pinchhold');
+  // 風刃揮太慢：一次揮動的最高速度，介於門檻的五成到八成五之間
+  if(H.pose==='open'&&!H.pinch){const ax=Math.abs(vx);if(ax>sw*.4&&ax>Math.abs(vy))H.wsPk=Math.max(H.wsPk||0,ax);
+    else if(H.wsPk){if(H.wsPk>sw*.5&&H.wsPk<sw*.85&&now-(H.castT||0)>600)hint(sd,'差一點！<b>再揮快一點</b>就會放出風刃','windslow');H.wsPk=0;}}else H.wsPk=0;
+}
+function hintPose(sd,H,now){
+  if(H.pose==='open'&&H.prevPose==='fist'&&H.prevDur<=150)hint(sd,'握拳要<b>停一下</b>（約 0.2 秒）再張開，才會放火球','fistfast');
+  else if(H.pose==='point'&&H.prevPose==='gun'&&H.prevDur<=80)hint(sd,'手槍手勢<b>先停一下</b>，再壓拇指','gunfast');
+  else if(H.prevPose==='fist'&&H.prevDur>500&&H.pose!=='open'&&H.pose!=='none'&&!H.pinch)hint(sd,'要把手<b>整個張開</b>才會發射火球','fisthalf');
+}
+const TWOH={uneq:0};
+function hintTwo(now){const R=HS.R,L=HS.L;if(!R.last||!L.last||now-R.last.t>300||now-L.last.t>300)return;
+  const both=R.pose==='open'&&L.pose==='open';
+  if(both&&R.y>.3&&Math.abs(R.y-L.y)>=.15){if(!TWOH.uneq)TWOH.uneq=now;else if(now-TWOH.uneq>900)hint('R','冰牆：<b>兩手放差不多高</b>，停一下','iceuneq');}else TWOH.uneq=0;
+  if(both&&R.y<.3&&L.y<.3&&G.ult<100&&!G.practice)hint('R','大招還沒集滿（打倒怪物會累積），先用別招吧','ultnot');
+}
+/* ================== 修習清單（練習場） ================== */
+function markLearned(id){if(!save.learned[id]){save.learned[id]=1;persist();if(G&&G.practice){renderDrill(id);hint(null,`學會了：<b>${spellName(SP[id])}</b> ✓`,'learn'+id);
+    if(SPELLS.every(s=>save.learned[s.id])){setTimeout(()=>{banner('七招全部學會了！','可以去守城了');sfx('combo');},600);}}}}
+function renderDrill(pop){const D=$('#drill');if(!G||!G.practice){D.hidden=true;return;}D.hidden=false;const n=SPELLS.filter(s=>save.learned[s.id]).length;
+  D.innerHTML=`<div class="dt"><span>修習清單</span><span>${n}/7</span></div>`+SPELLS.map(s=>`<div class="dr${save.learned[s.id]?' ok':''}${G.focus===s.id?' fo':''}${pop===s.id?' pop':''}">${iconSVG(s.id)}<span>${spellName(s)}</span><span class="ck">${save.learned[s.id]?'✓':''}</span></div>${G.focus===s.id?`<div class="fg">${s.gest.split('。')[0]}</div>`:''}`).join('');}
+/* ================== 手勢圖解（法術書用的小圖） ================== */
+function handG(f,x0,mir){const e=c=>f.includes(c);
+  let s=`<g transform="translate(${x0} 0)${mir?' translate(60 0) scale(-1 1)':''}" fill="none" stroke="#f3e9d2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="34" width="30" height="26" rx="9"/>`;
+  [['i',19,11,25],['m',26.5,7,29],['r',34,10,26],['p',41,16,20]].forEach(([c,x,y,h])=>{if(e(c)&&!(c==='i'&&e('k')))s+=`<rect x="${x-3}" y="${y}" width="6" height="${h}" rx="3"/>`;else s+=`<path d="M${x-3} 35v-4a3 3 0 0 1 6 0v4"/>`;});
+  if(e('k'))s+=`<circle cx="13" cy="24" r="6.5" stroke="#d8b65e"/><path d="M15 44 9 31M19 34 16 18"/>`;
+  else if(e('t'))s+=`<rect x="4" y="33" width="6" height="19" rx="3" transform="rotate(-38 7 43)"/>`;else s+=`<path d="M16 50q7-2 12-7"/>`;
+  return s+'</g>';}
+function diagSVG(id){const A=(x)=>`<path d="M${x} 32h10m-4-4 4 4-4 4" fill="none" stroke="#d8b65e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const rays=(x)=>`<path d="M${x+30} 2v5M${x+50} 8l-3 4M${x+10} 8l3 4" stroke="#d8b65e" stroke-width="2.4" stroke-linecap="round"/>`;
+  const D={fire:[handG('',0)+A(62)+handG('timrp',76)+rays(76),136],zap:[handG('ti',0)+A(62)+handG('i',76)+`<path d="M82 30v8m-3-3 3 3 3-3" stroke="#d8b65e" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,136],
+    wind:[`<path d="M2 26h12M0 36h16M4 46h10" stroke="#d8b65e" stroke-width="2.4" stroke-linecap="round"/>`+handG('timrp',18),78],ice:[handG('timrp',0,true)+handG('timrp',58),118],
+    meteor:[handG('timrp',0,true)+handG('timrp',50)+`<path d="M110 10v40m-6-6 6 6 6-6" fill="none" stroke="#d8b65e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`,122],
+    curse:[handG('m',0),60],slash:[handG('kmrp',0)+A(62)+`<path d="M78 52 112 12" stroke="#d8b65e" stroke-width="3" stroke-linecap="round"/><path d="M104 12h8v8" fill="none" stroke="#d8b65e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,118]}[id];
+  return `<svg class="diag" viewBox="0 0 ${D[1]} 64" aria-hidden="true">${D[0]}</svg>`;}
+/* ================== 設定：畫面更新率與省電模式 ================== */
+function fpsCap(){if(G&&G.menu)return 30;if(save.eco)return 30;return save.fps||0;}
+function applyEco(){if(!renderer)return;
+  if(save.eco){SHADOWS=false;USE_BLOOM=false;}else{SHADOWS=!IS_TOUCH&&PERF.lvl<1;USE_BLOOM=PERF.lvl<2;}
+  renderer.shadowMap.enabled=SHADOWS;if(G&&G.scene){if(SHADOWS)shadowize(G.scene,true);G.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});}}
+function settingsHtml(){const f=save.fps||0;return `<div class="book"><h3>設定</h3>
+  <div class="setrow"><span class="lb">畫面更新率</span><div class="seg">${[[30,'每秒 30 格'],[60,'每秒 60 格'],[0,'不限']].map(([v,l])=>`<button class="btn small${f===v?' on':''}" data-act="fps:${v}">${l}</button>`).join('')}</div>
+    <span class="ds">數字越低越省電、手機越不燙。首屏畫面固定每秒 30 格。</span></div>
+  <div class="setrow"><span class="lb">省電模式</span><div class="seg"><button class="btn small${save.eco?' on':''}" data-act="eco:1">開</button><button class="btn small${!save.eco?' on':''}" data-act="eco:0">關</button></div>
+    <span class="ds">開啟後關掉影子與發光效果，並鎖定每秒 30 格。玩法完全一樣。</span></div>
+  <div class="row" style="margin-top:12px"><button class="btn gold" data-act="close">完成</button></div></div>`;}
+function openSettings(after){const wasPaused=paused;const go=()=>openModal(settingsHtml(),a=>{
+    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}
+    else{closeModal();paused=wasPaused;lastTs=performance.now();if(after)after();}});go();}
+/* ================== 新內容公告 ================== */
+const NEWS_VER='2026-12-27';
+function showNews(){openModal(`<div class="book news"><h3>新內容</h3><p class="note">最近加進手勢魔法師的東西</p><ul style="padding-left:1.1em;margin:8px 0">
+  <li><span class="tag">新</span><b>手勢提示</b>：手勢做到一半或做錯時，手旁邊會告訴你差在哪，例如「再揮快一點」「把拇指往下壓」。</li>
+  <li><span class="tag">新</span><b>修習清單</b>：練習場會列出七招，學會一招打一個勾，全部學會有驚喜。</li>
+  <li><span class="tag">新</span><b>手勢圖解法術書</b>：每一招都有手勢小圖，按「去練習」直接帶你去練那一招。</li>
+  <li><span class="tag">新</span><b>省電設定</b>：可鎖定每秒 30／60 格，或開啟省電模式。</li>
+  <li><b>先前加入</b>：斬擊魔法陣、五種元素連段、蓄力、自繪法術圖示、新介面與動畫。</li></ul>
+  <div class="row"><button class="btn gold" data-act="drill">去修習</button><button class="btn" data-act="close">知道了</button></div></div>`,a=>{save.seen=NEWS_VER;persist();closeModal();if(a==='drill')withLoading(()=>startGame(true));});}
+
 /* ================== 流程 ================== */
 let raf=0,lastTs=0;
 let errShown=0;
 function safe(fn,a){try{fn(a);}catch(e){console.error(e);if(performance.now()-errShown>8000){errShown=performance.now();toast('出了點小錯（遊戲會繼續）：'+String(e&&e.message||e).slice(0,80));}}}
-function loop(ts){raf=requestAnimationFrame(loop);const raw=(ts-lastTs)/1000||0,dt=Math.min(.05,raw);lastTs=ts;if(G&&!paused&&raw<.5)perfTick(raw);if(G&&!paused)safe(update,dt);safe(camUpdate);safe(render,dt);}
+let lastDraw=0;
+function loop(ts){raf=requestAnimationFrame(loop);const cap=fpsCap();if(cap&&ts-lastDraw<1000/cap-2)return;lastDraw=ts;const raw=(ts-lastTs)/1000||0,dt=Math.min(.05,raw);lastTs=ts;if(G&&!paused&&raw<.5)perfTick(raw);if(G&&!paused)safe(update,dt);safe(camUpdate);safe(render,dt);}
 function resize(){const r=$('#stage').getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);if(renderer)renderer.setSize(W,H,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(W,H);BLOOM.setSize(W/2,H/2);}camera.aspect=W/H;BASE_FOV=W/H<1?82:70;camera.fov=BASE_FOV;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe($('#stage'));
 let CTX_LOST=false;
@@ -1815,7 +1922,7 @@ function newG(scene,practice){return {scene,world:buildWorld(),practice,wave:1,s
     foes:[],props:[],projs:[],bolts:[],frags:[],parts:[],texts:[],timers:[],ice:null,sinking:[],halves:[],charges:[],fading:[],sigils:[],tornados:[],slashPow:0,slashVec:null,slashArm:0,cut:null,clock:0,flashC:'220,240,255',fovKick:0,slowT:0,darkT:0,darkV:0,shake:0,hurtFx:0,flash:0,hitstop:0,yaw:0,pitch:-.05,state:'fight',queue:[],spawnT:0};}
 /* 首屏：城堡場景當背景，緩慢運鏡＋螢火蟲 */
 function startMenu(){
-  closeModal();paused=false;$('#app').classList.add('atmenu');refreshTitle();document.querySelectorAll('#title .rv').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
+  closeModal();paused=false;$('#drill').hidden=true;$('#hint').classList.remove('show');$('#app').classList.add('atmenu');refreshTitle();document.querySelectorAll('#title .rv').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
   if(!renderer){document.body.classList.add('nogl');return;}
   if(G){G.texts.forEach(t=>t.el.remove());G.foes.forEach(e=>e.el.remove());disposeScene(G.scene);}
   const scene=buildScene();G=newG(scene,false);G.menu=true;G.state='menu';
@@ -1834,7 +1941,7 @@ function menuUpdate(dt){
 }
 function refreshTitle(){$('#bMute').textContent='音效：'+(save.mute?'關':'開');$('#bMild').textContent='溫和版：'+(save.mild?'開':'關');$('#best').textContent=save.best?`最佳紀錄：撐到第 ${save.best} 波`:'';}
 function disposeScene(sc){if(!sc)return;sc.traverse(o=>{if(o.geometry&&o.geometry!==CHUNK_GEO)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m===OUTL||Object.values(matCache).includes(m))return;if(m.map&&m.map!==CURSE_T&&!Object.values(TEX).includes(m.map))m.map.dispose();m.dispose();});}});}
-function startGame(practice){
+function startGame(practice,focus){
   ensureAudio();closeModal();paused=false;
   if(!renderer){toast('你的瀏覽器不支援 3D 畫面');return;}
   if(G){G.texts.forEach(t=>t.el.remove());G.foes.forEach(e=>e.el.remove());disposeScene(G.scene);}
@@ -1845,7 +1952,8 @@ function startGame(practice){
   G.props=placeProps(scene,defaultProps());
   warmShaders(scene);
   resize();
-  if(practice){G.state='practice';[[-4,-9],[0,-12],[4,-9],[-2,-17],[2.5,-20]].forEach(([x,z])=>spawnFoe('dummy',x,z));banner('練習場','魔力無限，慢慢試每個法術');}
+  G.focus=practice&&focus?focus:null;renderDrill();$('#hint').classList.remove('show');
+  if(practice){G.state='practice';[[-4,-9],[0,-12],[4,-9],[-2,-17],[2.5,-20]].forEach(([x,z])=>spawnFoe('dummy',x,z));if(G.focus){const fs=SP[G.focus];banner(`練習：${spellName(fs)}`,fs.gest.split('。')[0]);setTimeout(()=>{if(G&&G.focus===fs.id)selSpell(fs.id,2500);},400);}else banner('練習場','魔力無限，慢慢試每個法術');}
   else startWave();
   if(!CAM.on&&!IS_TOUCH)setTimeout(()=>toast('沒開鏡頭也能玩：點一下＝火球、按住左鍵劃一下＝斬擊、右鍵拖曳轉視角、數字鍵 1～7'),800);
   cancelAnimationFrame(raf);lastTs=performance.now();raf=requestAnimationFrame(loop);
@@ -1859,10 +1967,10 @@ function gameOver(){
 }
 function stopGame(){cancelAnimationFrame(raf);closeModal();paused=false;}
 let modalT=0;
-function openModal(html,onAct){const m=$('#modal');clearTimeout(modalT);m.classList.remove('out');m.innerHTML=html;m.hidden=false;m.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>onAct(b.dataset.act)));}
+function openModal(html,onAct0){const onAct=a=>{if(a.startsWith('drill:')){closeModal();paused=false;const id=a.slice(6);withLoading(()=>startGame(true,id));return;}onAct0(a);};const m=$('#modal');clearTimeout(modalT);m.classList.remove('out');m.innerHTML=html;m.hidden=false;m.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>onAct(b.dataset.act)));}
 function closeModal(){const m=$('#modal');if(m.hidden)return;if(RM.matches){m.hidden=true;m.innerHTML='';return;}m.classList.add('out');clearTimeout(modalT);modalT=setTimeout(()=>{m.hidden=true;m.innerHTML='';m.classList.remove('out');},170);}
 function bookHtml(){return `<div class="book"><h3>法術書</h3><p class="note">開「鏡頭施法」用真實的手施法；沒鏡頭也可以點右邊的法術按鈕（電腦：數字鍵 1～7，點畫面放火球，按住左鍵劃一下放斬擊）。</p>
-  ${SPELLS.map(s=>`<div class="sp"><div class="ic">${iconSVG(s.id)}</div><div><div class="nm">${spellName(s)}</div><div class="gs">${s.gest}</div></div><div class="co">${s.ult?'大招':`魔力 ${s.cost}`}</div></div>`).join('')}
+  ${SPELLS.map(s=>`<div class="sp"><div class="ic">${iconSVG(s.id)}</div><div><div class="nm">${spellName(s)}${save.learned[s.id]?'<span class="lrn">✓ 學會了</span>':''}</div><div class="gs">${s.gest}</div>${diagSVG(s.id)}</div><div style="text-align:right"><div class="co">${s.ult?'大招':`魔力 ${s.cost}`}</div><button class="btn small go" style="margin-top:8px" data-act="drill:${s.id}">去練習</button></div></div>`).join('')}
   <h3 style="margin-top:18px">元素連段</h3><p class="note">先上狀態，再接另一招，會觸發額外效果和 +100 分</p>
   ${[['ice','fire','蒸汽爆炸','冰凍的敵人吃火球：傷害 ×2.2'],['ice','slash','冰碎斬','冰凍的敵人被斬：直接碎掉'],['wind','slash','空中斬','被風刃吹到空中時斬：傷害 ×2'],['ice','zap','超導雷擊','冰凍的敵人被雷打：傷害加成，電流再跳 3 隻'],['fire','wind','火焰龍捲','燃燒中的敵人吃風刃：原地捲起火焰龍捲風']].map(([a,b,n,d])=>`<div class="sp"><div class="ic pair">${iconSVG(a)}›${iconSVG(b)}</div><div><div class="nm">${n}</div><div class="gs">${d}</div></div><div></div></div>`).join('')}
   <p class="note" style="margin-top:10px">蓄力：握拳越久火球越大、捏住越久斬擊越大（準星外圈會顯示蓄力，滿了顯示 MAX）。沒鏡頭：按住滑鼠不動＝蓄力火球。<br>小提示：手勢被認出來時手上的符文會亮一下；雙手法術要兩隻手都在鏡頭裡。</p>
@@ -1871,7 +1979,8 @@ function pauseGame(){
   if(!G||G.menu||G.state==='over'||paused)return;paused=true;
   openModal(`<div class="book"><h3>暫停</h3><div class="row" style="flex-direction:column">
     <button class="btn gold" data-act="resume">繼續</button><button class="btn" data-act="book">法術書</button>${CAM.on?'<button class="btn" data-act="cal">鏡頭校正</button>':''}
-    <button class="btn" data-act="restart">重新開始</button><button class="btn" data-act="home">回主畫面</button></div></div>`,act=>{
+    <button class="btn" data-act="set">設定</button><button class="btn" data-act="restart">重新開始</button><button class="btn" data-act="home">回主畫面</button></div></div>`,act=>{
+    if(act==='set'){openSettings(()=>{paused=false;lastTs=performance.now();});return;}
     if(act==='resume'){closeModal();paused=false;lastTs=performance.now();}
     else if(act==='book')openModal(bookHtml(),()=>{closeModal();paused=false;lastTs=performance.now();});
     else if(act==='cal'){closeModal();paused=false;startCal();}
@@ -1923,13 +2032,16 @@ $('#bPractice').onclick=()=>withLoading(()=>startGame(true));
 $('#bBook1').onclick=()=>openModal(bookHtml(),()=>closeModal());
 $('#bMute').onclick=()=>{save.mute=!save.mute;persist();refreshTitle();if(!save.mute){ensureAudio();sfx('coin');}};
 $('#bMild').onclick=()=>{save.mild=!save.mild;persist();refreshTitle();};
+$('#bSet').onclick=()=>openSettings();
 $('#bPause').onclick=e=>{e.stopPropagation();pauseGame();};
 $('#bCam').onclick=e=>{e.stopPropagation();ensureAudio();toggleCam();};
 $('#calSkip').onclick=e=>{e.stopPropagation();if(CAM.cal)calNext(CAM.cal.step==='frame'?'wave':'done');};
 $('#calAll').onclick=e=>{e.stopPropagation();if(!CAM.cal)return;if(CAM.cal.step!=='done'){CAL.done=true;saveCal();}endCal();};
 
 makeTextures();buildHands();buildBook();refreshTitle();
-showLoading();setTimeout(()=>{try{startMenu();}catch(e){console.error(e);document.body.classList.add('nogl');}setTimeout(hideLoading,350);},120);
+if(save.eco)applyEco();
+showLoading();setTimeout(()=>{try{startMenu();}catch(e){console.error(e);document.body.classList.add('nogl');}setTimeout(hideLoading,350);
+  if(save.seen!==NEWS_VER&&!/[?&]test\b/.test(location.search))setTimeout(showNews,1400);},120);
 if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera,renderer};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{}).catch(()=>{});
 })();
