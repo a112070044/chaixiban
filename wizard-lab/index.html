@@ -1251,6 +1251,29 @@ function castSpark(ndc,sd){const g=G;if(!g||g.menu||paused||g.state==='over'||CA
   const gl=new T.Sprite(new T.SpriteMaterial({map:TEX.glow,color:0xf0d58c,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));gl.scale.setScalar(.7);o.add(gl);
   o.position.copy(from).addScaledVector(dir,.8);addProj({kind:'spark',obj:o,v:dir.multiplyScalar(34),life:1.2});g.anim[sd||'R']=.6;sfx('tick');return true;}
 function advInputsVisible(){const on=!!(G&&!G.menu&&IS_TOUCH);$('#joy').hidden=!on;$('#acts').hidden=!on;$('#dz').hidden=!(G&&!G.menu&&save.dz!==false);if(!$('#dz').hidden)dzResize();}
+/* ================== 鏡頭：伸出食指在空中畫符號 ================== */
+const AIR={};
+function airPathLen(P){let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);return L;}
+function airDraw(sd,hs,now,nd){const A=AIR[sd]||(AIR[sd]={pts:[],old:[],on:false,last:0,fade:0,ok:true,cool:0});
+  const drawing=hs.pose==='point'&&hs.prevPose!=='gun'&&!hs.pinch&&now-hs.poseT>120&&hs.tip;
+  if(drawing){const n=nd(hs.tip.x,hs.tip.y),p={x:(n.x+1)/2*W,y:(1-n.y)/2*H};
+    if(!A.on){if(now<A.cool)return;A.on=true;A.pts=[p];A.last=now;return;}
+    const l=A.pts[A.pts.length-1];if(Math.hypot(p.x-l.x,p.y-l.y)>Math.max(3,W*.004)){A.pts.push(p);A.last=now;if(A.pts.length>400)A.pts.shift();}
+    else if(now-A.last>420&&airPathLen(A.pts)>Math.min(W,H)*.12)airFinish(sd,A);
+    else if(now-A.last>420)A.pts=[p];
+  }else if(A.on){if(airPathLen(A.pts)>Math.min(W,H)*.12)airFinish(sd,A);else{A.on=false;A.pts=[];}}}
+function airFinish(sd,A){A.on=false;const res=readGlyph(A.pts);A.fade=1;A.old=A.pts;A.pts=[];A.cool=performance.now()+650;A.lastRes=res.id;
+  if(!res.id||res.id==='spark'){A.ok=false;hint(sd,'空中的符號沒認出來，畫大一點、畫完<b>停一下</b>（右下「?」有圖解）','airbad');sfx('nomana');return;}
+  const g=G;if(!g||g.menu||paused||g.state==='over'){A.ok=false;return;}
+  const P=A.old,e=P[P.length-1],m=P[P.length>>1],to=p=>new T.Vector2(p.x/W*2-1,-(p.y/H*2-1));
+  if(res.id==='slash'){g.slashVec=res.vec;g.slashPow=0;}if(res.id==='wind')g.windDir=Math.atan2(-res.vec.y,res.vec.x);
+  const ok=cast(res.id,to(res.id==='slash'?m:e),sd);A.ok=ok;if(ok){markLearned(res.id);HS[sd].castT=performance.now();}}
+function strokeAir(ctx,P,alpha,ok,live){if(P.length<2||alpha<=0)return;ctx.save();ctx.globalAlpha=alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.shadowColor=ok?'rgba(216,182,94,.95)':'transparent';ctx.shadowBlur=16;ctx.strokeStyle=ok?'#f0d58c':'rgba(243,233,210,.45)';ctx.lineWidth=6;
+  ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='#fff6d0';ctx.lineWidth=2;ctx.stroke();
+  if(live){const l=P[P.length-1];ctx.fillStyle='#fff6d0';ctx.beginPath();ctx.arc(l.x,l.y,5,0,7);ctx.fill();}ctx.restore();}
+function drawAir(ctx){for(const sd in AIR){const A=AIR[sd];if(A.on)strokeAir(ctx,A.pts,.95,true,true);if(A.old.length){A.fade-=.04;strokeAir(ctx,A.old,A.fade,A.ok,false);if(A.fade<=0)A.old=[];}}}
+
 /* ================== 手勢區：畫符號施法 ================== */
 // 符號是我們自己設計的：○火球 Z雷擊 一風刃 ／斬擊 V冰牆 ∧幹字砲 △隕石，點一下＝星火
 const GLYPH_NAME={fire:'火球',zap:'雷擊',wind:'風刃',slash:'斬擊',ice:'冰牆',curse:'幹字砲',meteor:'隕石',spark:'星火'};
@@ -1272,6 +1295,9 @@ function readGlyph(raw){
   if(totalTurn>4.4&&corners.length<=1)return {id:'fire'};
   if(corners.length===1){const c=pts[corners[0]];if(c.y>A.y&&c.y>B.y)return {id:'ice'};if(c.y<A.y&&c.y<B.y)return {id:'curse'};}
   if(corners.length>=2)return {id:'zap'};
+  // 角畫得比較圓的 V／∧：找離頭尾連線最遠的點
+  {const L2=Math.hypot(ex,ey)||1;let far=null,fd=0;pts.forEach(p=>{const d=Math.abs((p.x-A.x)*ey-(p.y-A.y)*ex)/L2;if(d>fd){fd=d;far=p;}});
+    if(far&&fd>L2*.3&&Math.abs(ey)<Math.abs(ex)*.8){if(far.y>A.y&&far.y>B.y)return {id:'ice'};if(far.y<A.y&&far.y<B.y)return {id:'curse'};}}
   return {id:null,why:'沒認出來，按右下的「?」看符號怎麼畫'};
 }
 const DZ={pts:[],id:null,fade:0,ok:true,cv:null,ctx:null,raf:0};
@@ -1301,7 +1327,7 @@ function dzCast(res){const g=G;if(!g||g.menu||paused||g.state==='over')return;
 function glyphSVG(id){const P={fire:'<circle cx="32" cy="32" r="20"/>',zap:'<path d="M14 14H46L18 50H50"/>',wind:'<path d="M10 32H54"/>',slash:'<path d="M48 12L16 52"/>',ice:'<path d="M12 16L32 50L52 16"/>',curse:'<path d="M12 50L32 14L52 50"/>',meteor:'<path d="M32 10L54 50H10Z"/>',spark:'<circle cx="32" cy="32" r="4" fill="#f0d58c"/>'}[id];
   return `<svg viewBox="0 0 64 64" fill="none" stroke="#f0d58c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${P}${id!=='spark'&&id!=='fire'&&id!=='meteor'?'':''}</svg>`;}
 function glyphHelpHtml(){const D={fire:'畫一個圈',zap:'畫 Z 字閃電（折兩次以上）',wind:'橫著劃一條線，往哪邊劃風往哪邊吹',slash:'斜著或直著劃一刀，照你劃的方向斬',ice:'畫一個 V（開口朝上）',curse:'畫一個 ∧（開口朝下）',meteor:'畫一個三角形（頭尾接起來）',spark:'在框裡點一下'};
-  return `<div class="book"><h3>手勢區怎麼畫</h3><p class="note">用手指或滑鼠在畫面下方的框裡畫，一筆畫完放開就會施法，會射向準星。冒險中還沒學會的招畫了也放不出來。</p>
+  return `<div class="book"><h3>手勢區怎麼畫</h3><p class="note">用手指或滑鼠在畫面下方的框裡畫，一筆畫完放開就會施法，會射向準星。<br><b>開鏡頭時</b>：伸出食指（其他手指收起），在鏡頭前的空中畫一樣的符號，畫完停一下就會施法。冒險中還沒學會的招畫了也放不出來。</p>
   <div class="glyphs">${Object.keys(D).map(id=>`<div class="gl">${glyphSVG(id)}<div class="gn">${GLYPH_NAME[id]}</div><div class="gd">${D[id]}</div></div>`).join('')}</div>
   <p class="note">不想要這個框，可以到「設定」把手勢區關掉。鏡頭手勢、法術按鈕、數字鍵照樣都能用。</p>
   <div class="row"><button class="btn gold" data-act="close">知道了</button></div></div>`;}
@@ -1872,6 +1898,7 @@ function camHand(sd,f,now,isPrim){
   if(H.pose==='middle'&&!H.fired&&now-H.poseT>240){H.fired=true;if(cast('curse',nd(x,y),sd))H.castT=now;}
   // YA（食指＋中指）：連射星火
   if(H.pose==='victory'&&now-H.poseT>150&&now-(H.sparkT||0)>240){H.sparkT=now;const t=H.tip||{x,y};castSpark(nd(t.x,t.y),sd);}
+  airDraw(sd,H,now,nd);
   hintTick(sd,H,now,vx,vy);
 }
 function onPose(sd,H,now){
@@ -1989,7 +2016,7 @@ function render(dt){
   if(g.flash>0){fx.fillStyle=`rgba(${g.flashC},${Math.min(.85,g.flash*.8)})`;fx.fillRect(0,0,W,H);}
   for(const e of g.foes){if(e.hp>=e.maxHp||e.F.dummy&&e.hp>=e.maxHp)continue;tmp.copy(foeCenter(e)).add(new V3(0,e.F.boss?2:.9,0)).project(camera);if(tmp.z>1)continue;
     const x=(tmp.x+1)/2*W,y=(1-tmp.y)/2*H,bw=e.F.boss?120:46;fx.fillStyle='rgba(18,23,51,.85)';fx.fillRect(x-bw/2-2,y-3,bw+4,8);fx.fillStyle=e.F.boss?'#f0d58c':'#f3e9d2';fx.fillRect(x-bw/2,y-1,bw*Math.max(0,e.hp/e.maxHp),4);}
-  drawAims();placeHint();
+  drawAims();placeHint();if(CAM.on)drawAir(fx);
   // 畫面外的敵人：在畫面邊緣畫金色箭頭指出方向
   if(!g.menu){const inv=camera.quaternion.clone().invert();for(const e of g.foes){if(e.F.dummy)continue;tmp.copy(foeCenter(e)).sub(camera.position).applyQuaternion(inv);
     const pr=foeCenter(e).project(camera);if(tmp.z<0&&Math.abs(pr.x)<.95&&Math.abs(pr.y)<.95)continue;const a=Math.atan2(tmp.x,-tmp.z),r=e.F.boss?13:9;
@@ -2035,7 +2062,7 @@ function hintTick(sd,H,now,vx,vy){
   if(H.pose==='other'&&dur>1000)hint(sd,'手勢還沒認出來：試試<b>握拳</b>、<b>張開</b>或<b>比手槍</b>','other');
   else if(H.pose==='gun'&&dur>1800)hint(sd,'很好！現在<b>把拇指往下壓</b>就會放出雷擊','gunhold');
   else if(H.pose==='fist'&&!H.pinch&&dur>2200)hint(sd,'蓄力滿了！<b>把手整個張開</b>就會發射火球','fisthold');
-  else if(H.pose==='point'&&dur>1500&&H.prevPose!=='gun')hint(sd,'雷擊要先<b>比手槍</b>（拇指翹起），再把拇指壓下','pointonly');
+  else if(H.pose==='point'&&dur>900&&H.prevPose!=='gun'&&!(AIR[sd]&&AIR[sd].pts.length>6))hint(sd,'很好！伸著食指<b>在空中畫符號</b>（○ Z 一 ／ V ∧ △），畫完<b>停一下</b>就會施法','pointonly');
   if(H.pinch&&!H.pinchFired&&H.pinchT0&&now-H.pinchT0>2000)hint(sd,'捏住了！<b>往一個方向劃</b>就會放斬擊','pinchhold');
   // 風刃揮太慢：一次揮動的最高速度，介於門檻的五成到八成五之間
   if(H.pose==='open'&&!H.pinch){const ax=Math.abs(vx);if(ax>sw*.4&&ax>Math.abs(vy))H.wsPk=Math.max(H.wsPk||0,ax);
@@ -2088,8 +2115,9 @@ function openSettings(after){const wasPaused=paused;const go=()=>openModal(setti
     if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
     else{closeModal();paused=wasPaused;lastTs=performance.now();if(after)after();}});go();}
 /* ================== 新內容公告 ================== */
-const NEWS_VER='2026-12-28';
+const NEWS_VER='2026-12-28b';
 function showNews(){openModal(`<div class="book news"><h3>新內容</h3><p class="note">最近加進手勢魔法師的東西</p><ul style="padding-left:1.1em;margin:8px 0">
+  <li><span class="tag">新</span><b>鏡頭空中畫符</b>：開鏡頭時伸出食指，在空中畫符號，畫完停一下就施法。原本的手勢也照樣能用。</li>
   <li><span class="tag">新</span><b>手勢區</b>：畫面下方多一個框，用手指或滑鼠畫符號就能施法：○火球、Z雷擊、一風刃、／斬擊、V冰牆、∧幹字砲、△隕石，點一下是星火。</li>
   <li><span class="tag">新</span><b>冒險模式</b>：一共 10 站，一路學會新法術；每過一站從 3 個祝福選 1 個，第 5、10 站有大魔王。</li>
   <li><span class="tag">新</span><b>自由移動</b>：WASD 走路（手機用左下搖桿）、Shift 閃步躲攻擊、按住空白鍵開護盾、點一下畫面射免費的星火（鏡頭：比 YA 連射）。</li>
@@ -2259,7 +2287,7 @@ makeTextures();buildHands();buildBook();refreshTitle();
 if(save.eco)applyEco();
 showLoading();setTimeout(()=>{try{startMenu();}catch(e){console.error(e);document.body.classList.add('nogl');}setTimeout(hideLoading,350);
   if(save.seen!==NEWS_VER&&!/[?&]test\b/.test(location.search))setTimeout(showNews,1400);},120);
-if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera,renderer,damageFoe,update};
+if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera,renderer,damageFoe,update,AIR,readGlyph};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{}).catch(()=>{});
 })();
 </script>
