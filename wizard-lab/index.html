@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>body{margin:0}</style>
 </head>
 <body>
@@ -27,11 +27,11 @@
   color-scheme:dark;
 }
 [hidden]{display:none!important}
-html{height:100%;box-sizing:border-box}
+html{height:100%;box-sizing:border-box;touch-action:none;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 *,*::before,*::after{box-sizing:border-box}
 body{height:100%;margin:0;overflow:hidden;background:var(--navy);color:var(--cream);font-family:var(--body);
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
-#app{position:relative;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 110%,var(--purple),var(--navy) 65%)}
+#app{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 110%,var(--purple),var(--navy) 65%)}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
 .pad{padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 button{font:inherit;color:inherit}
@@ -173,7 +173,7 @@ button{font:inherit;color:inherit}
 #calib .cm i{display:block;height:100%;width:0;background:var(--gold2)}
 #calib .cs{font-size:.8rem;min-height:1.2em;color:var(--cream2)}
 #calib .row{margin-top:8px}
-.modal{position:absolute;inset:0;background:rgba(18,23,51,.6);display:flex;align-items:center;justify-content:center;z-index:8;overflow-y:auto;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+.modal{touch-action:pan-y;position:absolute;inset:0;background:rgba(18,23,51,.6);display:flex;align-items:center;justify-content:center;z-index:8;overflow-y:auto;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
   animation:mfade .2s cubic-bezier(.2,0,0,1)}
 .modal .book{animation:min .28s cubic-bezier(.05,.7,.1,1)}
 .modal.out{animation:mfade .16s cubic-bezier(.3,0,1,1) reverse forwards}
@@ -226,6 +226,27 @@ button{font:inherit;color:inherit}
 .abtn .cdv{position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(18,23,51,.75) calc(var(--p,0)*1turn),transparent 0);pointer-events:none}
 .sb.lock{filter:grayscale(1) brightness(.45);opacity:.6}
 .sb.lock::after{content:"";position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;background:var(--navy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='4' y='7' width='8' height='6' rx='1.5' fill='%23d8b65e'/%3E%3Cpath d='M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7' fill='none' stroke='%23d8b65e' stroke-width='1.4'/%3E%3C/svg%3E") center/12px no-repeat;border:1px solid var(--gold)}
+/* 手勢區：在框裡畫符號施法 */
+#dz{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));width:min(380px,46vw);height:210px;z-index:3;touch-action:none;
+  border:1px solid var(--goldA);border-radius:18px;background:linear-gradient(rgba(18,23,51,.18),rgba(18,23,51,.42));box-shadow:inset 0 0 0 1px rgba(243,233,210,.06);cursor:crosshair}
+#dz::before,#dz::after{content:"✦";position:absolute;top:-9px;color:var(--gold);font-size:12px;line-height:1;background:transparent}
+#dz::before{left:14px}#dz::after{right:14px}
+#dz canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:18px;pointer-events:none}
+#dz .dzt{position:absolute;left:0;right:0;top:8px;text-align:center;font-family:var(--display);letter-spacing:.2em;font-size:.78rem;color:var(--cream2);pointer-events:none;opacity:.85}
+#dz .dzg{position:absolute;left:6px;right:34px;bottom:6px;display:flex;flex-wrap:wrap;gap:3px 9px;justify-content:center;font-size:.7rem;color:var(--cream2);opacity:.8;pointer-events:none}
+#dz .dzg b{color:var(--gold2);font-weight:700;margin-right:2px}
+#dz .dzr{position:absolute;left:0;right:0;top:42%;text-align:center;font-family:var(--display);font-weight:900;font-size:1.5rem;letter-spacing:.18em;color:var(--gold2);text-shadow:0 0 14px rgba(216,182,94,.7);pointer-events:none;opacity:0;transition:opacity .2s,transform .35s cubic-bezier(.2,0,0,1);transform:translateY(6px)}
+#dz .dzr.show{opacity:1;transform:none}#dz .dzr.bad{color:var(--cream2);text-shadow:none;font-size:1rem}
+#dz.on{border-color:var(--gold);background:linear-gradient(rgba(18,23,51,.3),rgba(18,23,51,.55))}
+#dzHelp{position:absolute;right:6px;bottom:5px;width:26px;height:26px;border-radius:50%;border:1px solid var(--gold);background:rgba(18,23,51,.7);color:var(--gold2);font-family:var(--display);font-weight:900;font-size:.85rem;padding:0;cursor:pointer}
+@media (max-width:640px){#dz{left:14px;right:84px;width:auto;transform:none;bottom:calc(158px + env(safe-area-inset-bottom,0px));height:170px}}
+@media (max-height:520px) and (orientation:landscape){#dz{left:auto;right:calc(92px + env(safe-area-inset-right,0px));transform:none;width:min(320px,38vw);bottom:calc(100px + env(safe-area-inset-bottom,0px));height:150px}}
+.glyphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.glyphs .gl{border:1px solid var(--goldA);border-radius:12px;padding:8px;text-align:center;background:rgba(43,35,86,.4)}
+.glyphs svg{width:64px;height:64px;display:block;margin:0 auto 4px}
+.glyphs .gn{font-family:var(--display);font-weight:700;color:var(--gold2);letter-spacing:.1em}
+.glyphs .gd{font-size:.78rem;color:var(--cream2)}
+.atmenu #dz{display:none!important}
 /* 祝福卡 */
 .bless{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0 6px}
 .bcard{text-align:left;border:1px solid var(--gold);border-radius:14px;background:rgba(43,35,86,.55);padding:14px 14px 12px;cursor:pointer;color:var(--cream);transition:transform .15s cubic-bezier(.2,0,0,1),box-shadow .15s,background .15s}
@@ -258,6 +279,7 @@ button{font:inherit;color:inherit}
       <div id="hurt"></div>
       <div id="camBox"><canvas id="camPrev" width="160" height="120" hidden></canvas><span id="camState" hidden></span><span id="gest" hidden></span><div id="drill" hidden></div></div>
       <div id="hint" role="status"></div>
+      <div id="dz" hidden><canvas></canvas><div class="dzt">手勢區・在框裡畫符號施法</div><div class="dzr"></div><div class="dzg"><span><b>○</b>火球</span><span><b>Z</b>雷擊</span><span><b>一</b>風刃</span><span><b>／</b>斬擊</span><span><b>V</b>冰牆</span><span><b>∧</b>幹字砲</span><span><b>△</b>隕石</span><span><b>點</b>星火</span></div><button id="dzHelp" aria-label="手勢區說明">?</button></div>
       <div id="joy" hidden><i></i></div>
       <div id="acts" hidden><button class="abtn" id="bBlink">閃步<i class="cdv"></i></button><button class="abtn" id="bWard">護盾</button></div>
       <div id="spells"></div>
@@ -352,7 +374,7 @@ function selSpell(id,ms=1100){document.querySelectorAll('.sb').forEach(b=>b.clas
 
 /* ================== 存檔 ================== */
 const SKEY='wizard-save-v1';
-const save={best:0,bestAdv:0,advWins:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:''};
+const save={best:0,bestAdv:0,advWins:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:'',dz:true};
 try{Object.assign(save,JSON.parse(localStorage.getItem(SKEY)||'{}'));}catch(e){}
 function persist(){try{localStorage.setItem(SKEY,JSON.stringify(save));}catch(e){}}
 
@@ -1228,7 +1250,61 @@ function castSpark(ndc,sd){const g=G;if(!g||g.menu||paused||g.state==='over'||CA
   const o=new T.Group(),core=new T.Mesh(new T.SphereGeometry(.09,10,8),new T.MeshBasicMaterial({color:0xfff6d0}));o.add(core);
   const gl=new T.Sprite(new T.SpriteMaterial({map:TEX.glow,color:0xf0d58c,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));gl.scale.setScalar(.7);o.add(gl);
   o.position.copy(from).addScaledVector(dir,.8);addProj({kind:'spark',obj:o,v:dir.multiplyScalar(34),life:1.2});g.anim[sd||'R']=.6;sfx('tick');return true;}
-function advInputsVisible(){const on=!!(G&&!G.menu&&IS_TOUCH);$('#joy').hidden=!on;$('#acts').hidden=!on;}
+function advInputsVisible(){const on=!!(G&&!G.menu&&IS_TOUCH);$('#joy').hidden=!on;$('#acts').hidden=!on;$('#dz').hidden=!(G&&!G.menu&&save.dz!==false);if(!$('#dz').hidden)dzResize();}
+/* ================== 手勢區：畫符號施法 ================== */
+// 符號是我們自己設計的：○火球 Z雷擊 一風刃 ／斬擊 V冰牆 ∧幹字砲 △隕石，點一下＝星火
+const GLYPH_NAME={fire:'火球',zap:'雷擊',wind:'風刃',slash:'斬擊',ice:'冰牆',curse:'幹字砲',meteor:'隕石',spark:'星火'};
+function resample(pts,n){let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);const I=L/(n-1),out=[{...pts[0]}];let D=0,a=pts.map(p=>({...p}));
+  for(let i=1;i<a.length;i++){const d=Math.hypot(a[i].x-a[i-1].x,a[i].y-a[i-1].y);if(D+d>=I&&d>0){const t=(I-D)/d,q={x:a[i-1].x+t*(a[i].x-a[i-1].x),y:a[i-1].y+t*(a[i].y-a[i-1].y)};out.push(q);a.splice(i,0,q);D=0;}else D+=d;}
+  while(out.length<n)out.push({...a[a.length-1]});return {pts:out.slice(0,n),len:L};}
+function readGlyph(raw){
+  if(raw.length<2)return {id:'spark'};
+  const sm=raw.map((p,i)=>{let x=0,y=0,c=0;for(let j=Math.max(0,i-2);j<=Math.min(raw.length-1,i+2);j++){x+=raw[j].x;y+=raw[j].y;c++;}return i===0||i===raw.length-1?p:{x:x/c,y:y/c};});
+  const {pts,len}=resample(sm,32);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;pts.forEach(p=>{x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);});
+  const w=x1-x0,h=y1-y0,big=Math.max(w,h);if(len<22||big<16)return {id:'spark'};
+  const A=pts[0],B=pts[pts.length-1],ex=B.x-A.x,ey=B.y-A.y,straight=Math.hypot(ex,ey)/len;
+  if(straight>.86){if(Math.abs(ey)<Math.abs(ex)*.42)return {id:'wind',vec:{x:ex,y:ey}};return {id:'slash',vec:{x:ex,y:ey}};}
+  // 找轉角：每一點前後兩格的方向差
+  const K=2,turn=[];for(let i=0;i<pts.length;i++){if(i<K||i>=pts.length-K){turn.push(0);continue;}const a=Math.atan2(pts[i].y-pts[i-K].y,pts[i].x-pts[i-K].x),b=Math.atan2(pts[i+K].y-pts[i].y,pts[i+K].x-pts[i].x);let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;turn.push(d);}
+  const corners=[];for(let i=K;i<pts.length-K;i++){const t=Math.abs(turn[i]);if(t>.9&&t>=Math.abs(turn[i-1])&&t>=Math.abs(turn[i+1])){if(corners.length&&i-corners[corners.length-1]<4){if(t>Math.abs(turn[corners[corners.length-1]]))corners[corners.length-1]=i;}else corners.push(i);}}
+  const totalTurn=Math.abs(turn.reduce((s,t)=>s+t,0))/K,closed=Math.hypot(ex,ey)<big*.38&&len>big*2.2;
+  if(closed){if(corners.length>=2&&corners.length<=4)return {id:'meteor'};return {id:'fire'};}
+  if(totalTurn>4.4&&corners.length<=1)return {id:'fire'};
+  if(corners.length===1){const c=pts[corners[0]];if(c.y>A.y&&c.y>B.y)return {id:'ice'};if(c.y<A.y&&c.y<B.y)return {id:'curse'};}
+  if(corners.length>=2)return {id:'zap'};
+  return {id:null,why:'沒認出來，按右下的「?」看符號怎麼畫'};
+}
+const DZ={pts:[],id:null,fade:0,ok:true,cv:null,ctx:null,raf:0};
+function dzResize(){const el=$('#dz'),cv=el.querySelector('canvas'),r=el.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);DZ.cv=cv;DZ.ctx=cv.getContext('2d');DZ.ctx.setTransform(dpr,0,0,dpr,0,0);dzDraw();}
+function dzDraw(){const c=DZ.ctx;if(!c)return;const el=$('#dz'),W_=el.clientWidth,H_=el.clientHeight;c.clearRect(0,0,W_,H_);if(DZ.pts.length<2)return;
+  c.save();c.globalAlpha=DZ.id===null?1:Math.max(0,DZ.fade);c.lineCap='round';c.lineJoin='round';
+  const col=DZ.ok?'#f0d58c':'rgba(243,233,210,.5)';c.shadowColor=DZ.ok?'rgba(216,182,94,.9)':'transparent';c.shadowBlur=14;c.strokeStyle=col;c.lineWidth=5;
+  c.beginPath();DZ.pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.stroke();c.shadowBlur=0;c.strokeStyle='#fff6d0';c.lineWidth=1.6;c.stroke();c.restore();}
+function dzFadeLoop(){DZ.fade-=.035;dzDraw();if(DZ.fade>0)DZ.raf=requestAnimationFrame(dzFadeLoop);else{DZ.pts=[];dzDraw();}}
+function dzShow(txt,bad){const r=$('#dz .dzr');r.textContent=txt;r.classList.toggle('bad',!!bad);r.classList.add('show');clearTimeout(dzShow.t);dzShow.t=setTimeout(()=>r.classList.remove('show'),bad?1800:900);}
+function dzCast(res){const g=G;if(!g||g.menu||paused||g.state==='over')return;
+  if(!res.id){DZ.ok=false;dzShow(res.why,true);sfx('nomana');return;}
+  const ndc=mouseAimNdc();let ok=false;
+  if(res.id==='spark')ok=castSpark(ndc,'R');
+  else{if(res.id==='slash'){g.slashVec=res.vec;g.slashPow=0;}if(res.id==='wind')g.windDir=Math.atan2(-res.vec.y,res.vec.x);
+    ok=cast(res.id,ndc,'R');if(ok)markLearned&&markLearned(res.id);}
+  DZ.ok=ok;if(!ok&&res.id!=='spark')dzShow(GLYPH_NAME[res.id]+'（現在放不出來）',true);}
+{const el=$('#dz');let pid=null;const pos=e=>{const r=el.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
+  el.addEventListener('pointerdown',e=>{if(e.target.id==='dzHelp')return;e.preventDefault();e.stopPropagation();ensureAudio();if(!G||G.menu||paused)return;pid=e.pointerId;try{el.setPointerCapture(pid);}catch(_){}
+    cancelAnimationFrame(DZ.raf);DZ.pts=[pos(e)];DZ.id=null;DZ.ok=true;el.classList.add('on');if(!DZ.ctx)dzResize();dzDraw();});
+  el.addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;e.preventDefault();e.stopPropagation();const p=pos(e),l=DZ.pts[DZ.pts.length-1];if(Math.hypot(p.x-l.x,p.y-l.y)>2){DZ.pts.push(p);dzDraw();}});
+  const end=e=>{if(e.pointerId!==pid)return;e.stopPropagation();pid=null;el.classList.remove('on');const res=readGlyph(DZ.pts);DZ.id=res.id||'x';dzCast(res);DZ.fade=1;dzFadeLoop();};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',e=>{if(e.pointerId!==pid)return;pid=null;el.classList.remove('on');DZ.pts=[];dzDraw();});
+  $('#dzHelp').addEventListener('pointerdown',e=>e.stopPropagation());
+  $('#dzHelp').addEventListener('click',e=>{e.stopPropagation();if(!G)return;const was=paused;paused=true;openModal(glyphHelpHtml(),()=>{closeModal();paused=was;lastTs=performance.now();});});
+  addEventListener('resize',()=>{if(!$('#dz').hidden)setTimeout(dzResize,60);});}
+function glyphSVG(id){const P={fire:'<circle cx="32" cy="32" r="20"/>',zap:'<path d="M14 14H46L18 50H50"/>',wind:'<path d="M10 32H54"/>',slash:'<path d="M48 12L16 52"/>',ice:'<path d="M12 16L32 50L52 16"/>',curse:'<path d="M12 50L32 14L52 50"/>',meteor:'<path d="M32 10L54 50H10Z"/>',spark:'<circle cx="32" cy="32" r="4" fill="#f0d58c"/>'}[id];
+  return `<svg viewBox="0 0 64 64" fill="none" stroke="#f0d58c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${P}${id!=='spark'&&id!=='fire'&&id!=='meteor'?'':''}</svg>`;}
+function glyphHelpHtml(){const D={fire:'畫一個圈',zap:'畫 Z 字閃電（折兩次以上）',wind:'橫著劃一條線，往哪邊劃風往哪邊吹',slash:'斜著或直著劃一刀，照你劃的方向斬',ice:'畫一個 V（開口朝上）',curse:'畫一個 ∧（開口朝下）',meteor:'畫一個三角形（頭尾接起來）',spark:'在框裡點一下'};
+  return `<div class="book"><h3>手勢區怎麼畫</h3><p class="note">用手指或滑鼠在畫面下方的框裡畫，一筆畫完放開就會施法，會射向準星。冒險中還沒學會的招畫了也放不出來。</p>
+  <div class="glyphs">${Object.keys(D).map(id=>`<div class="gl">${glyphSVG(id)}<div class="gn">${GLYPH_NAME[id]}</div><div class="gd">${D[id]}</div></div>`).join('')}</div>
+  <p class="note">不想要這個框，可以到「設定」把手勢區關掉。鏡頭手勢、法術按鈕、數字鍵照樣都能用。</p>
+  <div class="row"><button class="btn gold" data-act="close">知道了</button></div></div>`;}
 
 /* ================== 施法 ================== */
 // 從畫面上某一點（-1～1）往場景裡射一條線，回傳打到的位置與目標
@@ -2005,13 +2081,16 @@ function settingsHtml(){const f=save.fps||0;return `<div class="book"><h3>設定
     <span class="ds">數字越低越省電、手機越不燙。首屏畫面固定每秒 30 格。</span></div>
   <div class="setrow"><span class="lb">省電模式</span><div class="seg"><button class="btn small${save.eco?' on':''}" data-act="eco:1">開</button><button class="btn small${!save.eco?' on':''}" data-act="eco:0">關</button></div>
     <span class="ds">開啟後關掉影子與發光效果，並鎖定每秒 30 格。玩法完全一樣。</span></div>
+  <div class="setrow"><span class="lb">手勢區</span><div class="seg"><button class="btn small${save.dz!==false?' on':''}" data-act="dz:1">開</button><button class="btn small${save.dz===false?' on':''}" data-act="dz:0">關</button></div>
+    <span class="ds">畫面下方的框，用手指或滑鼠畫符號施法。</span></div>
   <div class="row" style="margin-top:12px"><button class="btn gold" data-act="close">完成</button></div></div>`;}
 function openSettings(after){const wasPaused=paused;const go=()=>openModal(settingsHtml(),a=>{
-    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}
+    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
     else{closeModal();paused=wasPaused;lastTs=performance.now();if(after)after();}});go();}
 /* ================== 新內容公告 ================== */
-const NEWS_VER='2026-12-27b';
+const NEWS_VER='2026-12-28';
 function showNews(){openModal(`<div class="book news"><h3>新內容</h3><p class="note">最近加進手勢魔法師的東西</p><ul style="padding-left:1.1em;margin:8px 0">
+  <li><span class="tag">新</span><b>手勢區</b>：畫面下方多一個框，用手指或滑鼠畫符號就能施法：○火球、Z雷擊、一風刃、／斬擊、V冰牆、∧幹字砲、△隕石，點一下是星火。</li>
   <li><span class="tag">新</span><b>冒險模式</b>：一共 10 站，一路學會新法術；每過一站從 3 個祝福選 1 個，第 5、10 站有大魔王。</li>
   <li><span class="tag">新</span><b>自由移動</b>：WASD 走路（手機用左下搖桿）、Shift 閃步躲攻擊、按住空白鍵開護盾、點一下畫面射免費的星火（鏡頭：比 YA 連射）。</li>
   <li><b>手勢提示</b>：手勢做到一半或做錯時，手旁邊會告訴你差在哪，例如「再揮快一點」「把拇指往下壓」。</li>
@@ -2045,7 +2124,7 @@ function newG(scene,practice){return {scene,world:buildWorld(),practice,wave:1,s
     foes:[],props:[],projs:[],bolts:[],frags:[],parts:[],texts:[],timers:[],ice:null,sinking:[],px:0,pz:0,mvx:0,mvz:0,blinkT:0,blinkCd:0,blinkDx:0,blinkDz:0,iframe:0,sparkCd:0,ward:false,wardBtn:false,wardMesh:null,maxHp:100,mode:'endless',stage:1,unlocked:new Set(),blessed:[],mods:null,halves:[],charges:[],fading:[],sigils:[],tornados:[],slashPow:0,slashVec:null,slashArm:0,cut:null,clock:0,flashC:'220,240,255',fovKick:0,slowT:0,darkT:0,darkV:0,shake:0,hurtFx:0,flash:0,hitstop:0,yaw:0,pitch:-.05,state:'fight',queue:[],spawnT:0};}
 /* 首屏：城堡場景當背景，緩慢運鏡＋螢火蟲 */
 function startMenu(){
-  closeModal();paused=false;$('#joy').hidden=true;$('#acts').hidden=true;$('#drill').hidden=true;$('#hint').classList.remove('show');$('#app').classList.add('atmenu');refreshTitle();document.querySelectorAll('#title .rv').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
+  closeModal();paused=false;$('#joy').hidden=true;$('#acts').hidden=true;$('#dz').hidden=true;$('#drill').hidden=true;$('#hint').classList.remove('show');$('#app').classList.add('atmenu');refreshTitle();document.querySelectorAll('#title .rv').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
   if(!renderer){document.body.classList.add('nogl');return;}
   if(G){G.texts.forEach(t=>t.el.remove());G.foes.forEach(e=>e.el.remove());disposeScene(G.scene);}
   const scene=buildScene();G=newG(scene,false);G.menu=true;G.state='menu';
@@ -2122,6 +2201,10 @@ function toastOnce(msg){const tt=document.querySelector('.toast');if(toastLast==
 const keys={};let mouseAim=null,drag=null;
 function mouseAimNdc(){return mouseAim&&!IS_TOUCH?new T.Vector2(mouseAim.x/W*2-1,-(mouseAim.y/H*2-1)):CENTER;}
 const stage=$('#stage');
+['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault();},{passive:false});
+{let lastEnd=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lastEnd<350&&!e.target.closest('.modal'))e.preventDefault();lastEnd=n;},{passive:false});}
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 stage.addEventListener('pointerdown',e=>{
   if(e.target.closest('.sb')||e.target.closest('#calib'))return;ensureAudio();if(!G||G.menu||paused)return;
   const r=stage.getBoundingClientRect(),now=performance.now();
