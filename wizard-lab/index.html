@@ -374,7 +374,7 @@ function selSpell(id,ms=1100){document.querySelectorAll('.sb').forEach(b=>b.clas
 
 /* ================== 存檔 ================== */
 const SKEY='wizard-save-v1';
-const save={best:0,bestAdv:0,advWins:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:'',dz:true,aim:true};
+const save={best:0,bestAdv:0,advWins:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:'',dz:true,aim:true,cine:true};
 try{Object.assign(save,JSON.parse(localStorage.getItem(SKEY)||'{}'));}catch(e){}
 function persist(){try{localStorage.setItem(SKEY,JSON.stringify(save));}catch(e){}}
 
@@ -431,12 +431,30 @@ function sfx(k,f){
 const cv=$('#cv');
 let renderer=null;
 try{renderer=new T.WebGLRenderer({canvas:cv,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.autoClear=false;renderer.localClippingEnabled=true;renderer.shadowMap.enabled=!IS_TOUCH;renderer.shadowMap.type=T.PCFSoftShadowMap;}catch(e){renderer=null;}
-let SHADOWS=!IS_TOUCH&&!!renderer,USE_BLOOM=true;const NOAUTO=/[?&](test|hq)\b/.test(location.search);
+let SHADOWS=!IS_TOUCH&&!!renderer,USE_BLOOM=true;
+// 電影感畫面：每一項都能單獨關掉做對比（網址加 ?cine=off 全關，或 ?cine=-grade,-blob 關掉其中幾項）
+const CINE={light:true,grade:true,blob:true,shafts:true,motes:true};
+function cineFromSave(){const on=typeof save==='undefined'||save.cine!==false;for(const k in CINE)CINE[k]=on;
+  const m=location.search.match(/[?&]cine=([^&]*)/);if(m){const v=decodeURIComponent(m[1]);if(v==='off')for(const k in CINE)CINE[k]=false;else v.split(',').forEach(t=>{if(t[0]==='-')CINE[t.slice(1)]=false;else if(t in CINE)CINE[t]=true;});}}const NOAUTO=/[?&](test|hq)\b/.test(location.search);
 const camera=new T.PerspectiveCamera(70,1,.05,200);camera.rotation.order='YXZ';let BASE_FOV=70;
 // 發光後製（Bloom）：讓火、電、爆炸真的「亮」起來
-let composer=null,RPASS=null,BLOOM=null;
+let composer=null,RPASS=null,BLOOM=null,GRADE=null;
 try{if(renderer&&T.EffectComposer&&T.UnrealBloomPass){if(IS_TOUCH)renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));composer=new T.EffectComposer(renderer);RPASS=new T.RenderPass(new T.Scene(),camera);composer.addPass(RPASS);
-  BLOOM=new T.UnrealBloomPass(new T.Vector2(256,256),.85,.45,.97);composer.addPass(BLOOM);}}catch(e){composer=null;}
+  BLOOM=new T.UnrealBloomPass(new T.Vector2(256,256),.85,.45,.97);composer.addPass(BLOOM);
+  if(T.ShaderPass){GRADE=new T.ShaderPass({uniforms:{tDiffuse:{value:null},uAmt:{value:1},uTime:{value:0}},
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform sampler2D tDiffuse;uniform float uAmt,uTime;varying vec2 vUv;
+      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      void main(){vec4 t=texture2D(tDiffuse,vUv);vec3 c=t.rgb,o=c;
+        float l=dot(c,vec3(.299,.587,.114));
+        c=(c-.5)*1.1+.5;                                   // 對比
+        c=mix(c,c*vec3(.86,.9,1.12),(1.-l)*.45);            // 暗部偏深藍紫
+        c=mix(c,c*vec3(1.08,1.,.86),smoothstep(.45,1.,l)*.4); // 亮部偏金
+        float g=dot(c,vec3(.299,.587,.114));c=mix(vec3(g),c,1.08); // 飽和
+        c=c/(1.+max(c-1.,0.)*.6);                            // 高光柔和收邊
+        float d=length((vUv-.5)*vec2(1.05,1.));c*=mix(1.,.7,smoothstep(.38,.9,d)); // 暗角
+        c+=(h(vUv*731.+uTime)-.5)*.018;                      // 細微顆粒，避免色帶
+        gl_FragColor=vec4(mix(o,c,uAmt),t.a);}`});composer.addPass(GRADE);}}}catch(e){composer=null;}
 const handScene=new T.Scene();
 handScene.add(new T.HemisphereLight(0xffffff,0x6a5a88,.95));
 {const d=new T.DirectionalLight(0xffffff,.5);d.position.set(1,2,1);handScene.add(d);}
@@ -473,6 +491,9 @@ function makeTextures(){
     for(let r=0;r<4;r++)for(let c=0;c<5;c++){x.strokeRect(c*56+(r%2?28:0)-20,r*32,56,32);}});
   TEX.wall.wrapS=TEX.wall.wrapT=T.RepeatWrapping;
   TEX.sky=ctex(16,256,(x,w,h)=>{const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#141a3c');g.addColorStop(.32,'#2b2356');g.addColorStop(.6,'#6a4a8a');g.addColorStop(.78,'#d99a6a');g.addColorStop(.86,'#f0cf9a');g.addColorStop(1,'#f0cf9a');x.fillStyle=g;x.fillRect(0,0,w,h);});
+  TEX.shaft=ctex(64,128,(x)=>{const g=x.createLinearGradient(0,0,64,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,128);
+    const v=x.createLinearGradient(0,0,0,128);v.addColorStop(0,'rgba(0,0,0,1)');v.addColorStop(.25,'rgba(0,0,0,.2)');v.addColorStop(.85,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,1)');x.globalCompositeOperation='destination-out';x.fillStyle=v;x.fillRect(0,0,64,128);});
+  TEX.blob=ctex(64,64,(x)=>{const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(0,0,0,.55)');g.addColorStop(.55,'rgba(0,0,0,.3)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);});
   TEX.glow=ctex(64,64,(x)=>{const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);});
   TEX.puff=ctex(128,128,(x)=>{for(let k=0;k<14;k++){const cx=64+rand(-22,22),cy=64+rand(-22,22),r=rand(18,34),g=x.createRadialGradient(cx,cy,0,cx,cy,r);
     g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}});
@@ -533,6 +554,12 @@ function buildScene(){
   const hemi=new T.HemisphereLight(0xcfc4ff,0x4a5a3a,.62);scene.add(hemi);scene.userData.hemi=hemi;
   const sun=new T.DirectionalLight(0xffcf98,.9);sun.position.set(-40,24,-26);sun.target.position.set(0,0,-14);scene.add(sun,sun.target);
   if(SHADOWS){sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);const sc=sun.shadow.camera;sc.left=-32;sc.right=32;sc.top=32;sc.bottom=-32;sc.near=5;sc.far=120;sun.shadow.bias=-.0005;sun.shadow.normalBias=.03;}
+  // 體積光（簡化版）：從夕陽方向斜照下來的幾道淡金色光束
+  {const grp=new T.Group();grp.userData.noShadow=1;const sunP=new T.Vector3(-118,30,-112);
+    [[-14,-30,1.0],[-6,-36,.7],[4,-33,.85],[-22,-22,.6],[12,-40,.55]].forEach(([x,z,w],i)=>{const base=new T.Vector3(x,0,z),dir=new T.Vector3().subVectors(sunP,base).normalize(),len=46;
+      for(const r of [0,Math.PI/2]){const m=new T.Mesh(new T.PlaneGeometry(5.5*w,len),new T.MeshBasicMaterial({map:TEX.shaft,color:0xffd9a0,transparent:true,opacity:.11,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,fog:false}));
+        m.geometry.translate(0,len/2,0);m.position.copy(base);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir);m.rotateY(r);m.userData.ph=i*1.7;m.userData.noShadow=1;grp.add(m);}});
+    scene.add(grp);scene.userData.shafts=grp;}
   const sky=new T.Mesh(new T.SphereGeometry(190,32,18),skyMat());sky.userData.noShadow=1;scene.add(sky);scene.userData.sky=sky;scene.userData.sun=sun;
   {const sd=new T.Sprite(new T.SpriteMaterial({map:TEX.glow,color:0xffd9a0,fog:false,depthWrite:false,transparent:true}));sd.position.set(-118,30,-112);sd.scale.setScalar(46);scene.add(sd);}
   // 地面：細分格子＋大範圍深淺變化，看起來不會一格一格重複
@@ -1127,6 +1154,7 @@ function spawnFoe(type,x,z){
   const g=G,e=buildFoe(type),k=1+(g.wave-1)*.15;
   if(!e.F.dummy){e.maxHp=e.hp=Math.round(e.F.hp*k);}
   e.g.position.set(x!=null?x:rand(-6,6),0,z!=null?z:-40);
+  {const r=e.F.boss?2.2:e.F.dummy?.8:.9,b=new T.Mesh(BLOB_GEO,blobMat());b.scale.set(r,r,1);b.rotation.x=-Math.PI/2;b.position.y=.035;b.renderOrder=1;b.userData.noShadow=1;b.visible=!SHADOWS&&CINE.blob;e.g.add(b);e.blob=b;}
   if(type==='golem'){sfx('boss');banner('石巨人 登場！','打倒牠可以拿大量分數');}
   g.foes.push(e);if(Math.random()<.4)say(e,pick(FOE_LINES[type]));return e;
 }
@@ -1177,6 +1205,8 @@ function hurtPlayer(d){
 
 /* ================== 冒險模式：移動、閃步、護盾、星火、關卡與祝福 ================== */
 const ARENA={x0:-17,x1:17,z0:-39,z1:10};
+const BLOB_GEO=new T.PlaneGeometry(2,2);let BLOB_MAT=null;
+function blobMat(){return BLOB_MAT||(BLOB_MAT=new T.MeshBasicMaterial({map:TEX.blob,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));}
 const BASE_MODS=()=>({fireDmg:1,fireRad:1,zapExtra:0,freeze:1,wind:1,slash:1,mpRegen:1,cost:1,spark:1,blinkCd:1,wardCost:1,combo:1,ult:1,heal:20});
 const MD=()=>(G&&G.mods)||BASE_MODS();
 // 冒險：一共 10 站；每站開始前學會的新法術
@@ -1610,9 +1640,13 @@ function update(dt){
   if(g.comboT>0){g.comboT-=dt;if(g.comboT<=0)g.combo=0;}
   g.shake=Math.max(0,g.shake-dt*.8);g.hurtFx=Math.max(0,g.hurtFx-dt*2.5);g.flash=Math.max(0,g.flash-dt*2.2);g.fovKick=Math.max(0,g.fovKick-dt*14);
   g.darkT=Math.max(0,g.darkT-dt);g.darkV+=((g.darkT>0?1:0)-g.darkV)*Math.min(1,dt*(g.darkT>0?6:1.5));
-  {const d=g.darkV,u=g.scene.userData;u.sky.material.color.setRGB(1-.45*d,1-.62*d,1-.6*d);u.hemi.intensity=.85*(1-.45*d);u.sun.intensity=.6*(1-.5*d);}
+  {const d=g.darkV,u=g.scene.userData;u.sky.material.color.setRGB(1-.45*d,1-.62*d,1-.6*d);u.hemi.intensity=(CINE.light?.6:.85)*(1-.45*d);u.sun.intensity=(CINE.light?1.05:.6)*(1-.5*d);}
   for(const sd of ['R','L'])g.anim[sd]=Math.max(0,g.anim[sd]-dt*4);
   movePlayer(dt);
+  {const sh=g.scene.userData.shafts;if(sh){sh.visible=CINE.shafts;if(sh.visible)sh.children.forEach(m=>{m.material.opacity=(.15+.05*Math.sin(g.clock*.6+m.userData.ph))*(1-.6*g.darkV);});}
+    const bv=!SHADOWS&&CINE.blob;g.foes.forEach(e=>{if(e.blob)e.blob.visible=bv&&!e.dead;});(g.blobs||[]).forEach(b=>{b.visible=bv&&g.props.includes(b.userData.q);});
+    // 空氣中的金色微塵（數量有上限）
+    if(CINE.motes&&PERF.lvl<2&&Math.random()<dt*14){const a=rand(0,6.28),r=rand(2,13);P(g.fx.add,v3(camera.position.x+Math.sin(a)*r,rand(.3,4),camera.position.z+Math.cos(a)*r),v3(rand(-.15,.15),rand(.05,.25),rand(-.15,.15)),rand(3,5),.05,.04,0xfff6d0,0xf0d58c,0xd8b65e,.55,.1,-.02);}}
   // 波次
   if(g.mode==='adv'){
     if(g.state==='fight'){g.spawnT-=dt;if(g.spawnT<=0&&g.queue.length){spawnAround(g.queue.shift());g.spawnT=rand(.7,1.5)*Math.max(.5,1-g.stage*.04);}
@@ -2025,6 +2059,7 @@ const fxc=$('#fxc'),fx=fxc.getContext('2d');
 function render(dt){
   if(!renderer||!G||CTX_LOST)return;lastDt=dt||.016;
   const g=G;PSCALE.value=H*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));
+  if(GRADE){GRADE.enabled=CINE.grade&&PERF.lvl<2;GRADE.uniforms.uTime.value=(GRADE.uniforms.uTime.value+.37)%100;}
   if(composer&&USE_BLOOM){RPASS.scene=g.scene;composer.render(dt);}else{renderer.setRenderTarget(null);renderer.clear();renderer.render(g.scene,camera);}
   handRig.visible=!g.menu;renderer.setRenderTarget(null);renderer.clearDepth();renderer.render(handScene,camera);
   const tmp=new V3();
@@ -2130,13 +2165,15 @@ function settingsHtml(){const f=save.fps||0;return `<div class="book"><h3>設定
     <span class="ds">數字越低越省電、手機越不燙。首屏畫面固定每秒 30 格。</span></div>
   <div class="setrow"><span class="lb">省電模式</span><div class="seg"><button class="btn small${save.eco?' on':''}" data-act="eco:1">開</button><button class="btn small${!save.eco?' on':''}" data-act="eco:0">關</button></div>
     <span class="ds">開啟後關掉影子與發光效果，並鎖定每秒 30 格。玩法完全一樣。</span></div>
+  <div class="setrow"><span class="lb">電影感畫面</span><div class="seg"><button class="btn small${save.cine!==false?' on':''}" data-act="cine:1">開</button><button class="btn small${save.cine===false?' on':''}" data-act="cine:0">關</button></div>
+    <span class="ds">更強的夕陽主光、手機上的腳下陰影、調色與暗角、夕陽光束、空中金色微塵。關掉可以對比前後差別。</span></div>
   <div class="setrow"><span class="lb">自動瞄準</span><div class="seg"><button class="btn small${save.aim!==false?' on':''}" data-act="aim:1">開</button><button class="btn small${save.aim===false?' on':''}" data-act="aim:0">關</button></div>
     <span class="ds">準星會自己滑到附近的敵人身上並鎖住，打倒後換下一隻；火球、幹字砲、星火飛行時也會追著敵人。</span></div>
   <div class="setrow"><span class="lb">手勢區</span><div class="seg"><button class="btn small${save.dz!==false?' on':''}" data-act="dz:1">開</button><button class="btn small${save.dz===false?' on':''}" data-act="dz:0">關</button></div>
     <span class="ds">畫面下方的框，用手指或滑鼠畫符號施法。</span></div>
   <div class="row" style="margin-top:12px"><button class="btn gold" data-act="close">完成</button></div></div>`;}
 function openSettings(after){const wasPaused=paused;const go=()=>openModal(settingsHtml(),a=>{
-    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('aim:')){save.aim=a==='aim:1';persist();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
+    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('cine:')){save.cine=a==='cine:1';persist();cineFromSave();go();}else if(a.startsWith('aim:')){save.aim=a==='aim:1';persist();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
     else{closeModal();paused=wasPaused;lastTs=performance.now();if(after)after();}});go();}
 /* ================== 新內容公告 ================== */
 const NEWS_VER='2026-12-28c';
@@ -2177,7 +2214,7 @@ function newG(scene,practice){return {scene,world:buildWorld(),practice,wave:1,s
     foes:[],props:[],projs:[],bolts:[],frags:[],parts:[],texts:[],timers:[],ice:null,sinking:[],px:0,pz:0,mvx:0,mvz:0,blinkT:0,blinkCd:0,blinkDx:0,blinkDz:0,iframe:0,sparkCd:0,ward:false,wardBtn:false,wardMesh:null,maxHp:100,mode:'endless',stage:1,unlocked:new Set(),blessed:[],mods:null,halves:[],charges:[],fading:[],sigils:[],tornados:[],slashPow:0,slashVec:null,slashArm:0,cut:null,clock:0,flashC:'220,240,255',fovKick:0,slowT:0,darkT:0,darkV:0,shake:0,hurtFx:0,flash:0,hitstop:0,yaw:0,pitch:-.05,state:'fight',queue:[],spawnT:0};}
 /* 首屏：城堡場景當背景，緩慢運鏡＋螢火蟲 */
 function startMenu(){
-  closeModal();paused=false;$('#joy').hidden=true;$('#acts').hidden=true;$('#dz').hidden=true;$('#drill').hidden=true;$('#hint').classList.remove('show');$('#app').classList.add('atmenu');refreshTitle();document.querySelectorAll('#title .rv').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
+  cineFromSave();closeModal();paused=false;$('#joy').hidden=true;$('#acts').hidden=true;$('#dz').hidden=true;$('#drill').hidden=true;$('#hint').classList.remove('show');$('#app').classList.add('atmenu');refreshTitle();document.querySelectorAll('#title .rv').forEach(el=>{el.style.animation='none';void el.offsetWidth;el.style.animation='';});
   if(!renderer){document.body.classList.add('nogl');return;}
   if(G){G.texts.forEach(t=>t.el.remove());G.foes.forEach(e=>e.el.remove());disposeScene(G.scene);}
   const scene=buildScene();G=newG(scene,false);G.menu=true;G.state='menu';
@@ -2204,7 +2241,8 @@ function startGame(practice,focus,mode){
   const scene=buildScene();
   G=newG(scene,practice);G.mode=practice?'practice':(mode||'endless');G.mods=BASE_MODS();G.unlocked=new Set(G.mode==='adv'?ADV_START:SPELLS.map(s=>s.id));buildSpellBar();advInputsVisible();
   G.fx=makeFX(scene);
-  G.props=placeProps(scene,defaultProps());
+  G.props=placeProps(scene,defaultProps());cineFromSave();
+  G.blobs=G.props.map(q=>{const b=new T.Mesh(BLOB_GEO,blobMat()),r=q.rad*1.6;b.scale.set(r,r,1);b.rotation.x=-Math.PI/2;b.position.set(q.x,.03,q.z);b.userData.noShadow=1;b.renderOrder=1;scene.add(b);b.userData.q=q;return b;});
   warmShaders(scene);
   resize();
   G.focus=practice&&focus?focus:null;renderDrill();$('#hint').classList.remove('show');
