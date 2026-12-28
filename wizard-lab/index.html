@@ -374,7 +374,7 @@ function selSpell(id,ms=1100){document.querySelectorAll('.sb').forEach(b=>b.clas
 
 /* ================== 存檔 ================== */
 const SKEY='wizard-save-v1';
-const save={best:0,bestAdv:0,advWins:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:'',dz:true};
+const save={best:0,bestAdv:0,advWins:0,mute:false,mild:false,learned:{},fps:0,eco:false,seen:'',dz:true,aim:true};
 try{Object.assign(save,JSON.parse(localStorage.getItem(SKEY)||'{}'));}catch(e){}
 function persist(){try{localStorage.setItem(SKEY,JSON.stringify(save));}catch(e){}}
 
@@ -1334,10 +1334,17 @@ function glyphHelpHtml(){const D={fire:'畫一個圈',zap:'畫 Z 字閃電（折
 
 /* ================== 施法 ================== */
 // 從畫面上某一點（-1～1）往場景裡射一條線，回傳打到的位置與目標
+function ASPW(){return Math.min(1.6,Math.max(.6,W/H));}
 function aimAt(ndc){
   ray.setFromCamera(ndc,camera);
   const targets=G.foes.map(e=>e.g).concat(G.props.map(p=>p.root));
   const hs=ray.intersectObjects(targets,true);
+  for(const h of hs){let o=h.object;while(o&&!(o.userData&&o.userData.owner))o=o.parent;if(o&&o.userData.owner.foe)return {point:h.point.clone(),owner:o.userData.owner};
+    if(o&&save.aim===false)return {point:h.point.clone(),owner:o.userData.owner};if(o)break;}
+  // 自動瞄準：準星附近（畫面上）最近的敵人
+  if(save.aim!==false){let best=null,bd=.55*.55;const v=new V3();for(const e of G.foes){if(e.dead)continue;v.copy(foeCenter(e)).project(camera);if(v.z>1||v.z<-1)continue;
+      const dx=(v.x-ndc.x)*ASPW(),dy=v.y-ndc.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=e;}}
+    if(best)return {point:foeCenter(best).clone(),owner:{foe:best},assist:true};}
   for(const h of hs){let o=h.object;while(o&&!(o.userData&&o.userData.owner))o=o.parent;if(o)return {point:h.point.clone(),owner:o.userData.owner};}
   const p=new V3();if(ray.ray.intersectPlane(GROUND,p)&&p.distanceTo(camera.position)<60)return {point:p,owner:null};
   return {point:camera.position.clone().addScaledVector(ray.ray.direction,40),owner:null};
@@ -1476,6 +1483,9 @@ function updateProjs(dt){
   for(let k=g.projs.length-1;k>=0;k--){
     const p=g.projs[k];p.life-=dt;const o=p.obj,prev=o.position.clone();
     if(p.kind==='arrow'){p.v.y-=4*dt;}
+    if((p.kind==='fire'||p.kind==='curse'||p.kind==='spark')&&save.aim!==false){
+      if(p.homing===undefined){p.homing=null;const dir=p.v.clone().normalize();let bd=.94;for(const e of g.foes){if(e.dead)continue;const to=foeCenter(e).sub(o.position),L=to.length();if(L<1)continue;const c=to.divideScalar(L).dot(dir);if(c>bd){bd=c;p.homing=e;}}}
+      const e=p.homing;if(e&&!e.dead&&g.foes.includes(e)){const sp=p.v.length(),want=foeCenter(e).sub(o.position).normalize().multiplyScalar(sp);p.v.lerp(want,Math.min(1,dt*(p.kind==='spark'?9:4))).setLength(sp);if(p.target)p.target.copy(foeCenter(e));}}
     o.position.addScaledVector(p.v,dt);
     let done=p.life<=0;const op=o.position;
     if(p.kind==='fire'){ // 火焰拖尾＋煙＋火星
@@ -2108,15 +2118,18 @@ function settingsHtml(){const f=save.fps||0;return `<div class="book"><h3>設定
     <span class="ds">數字越低越省電、手機越不燙。首屏畫面固定每秒 30 格。</span></div>
   <div class="setrow"><span class="lb">省電模式</span><div class="seg"><button class="btn small${save.eco?' on':''}" data-act="eco:1">開</button><button class="btn small${!save.eco?' on':''}" data-act="eco:0">關</button></div>
     <span class="ds">開啟後關掉影子與發光效果，並鎖定每秒 30 格。玩法完全一樣。</span></div>
+  <div class="setrow"><span class="lb">自動瞄準</span><div class="seg"><button class="btn small${save.aim!==false?' on':''}" data-act="aim:1">開</button><button class="btn small${save.aim===false?' on':''}" data-act="aim:0">關</button></div>
+    <span class="ds">法術會自動鎖定準星附近的敵人，火球、幹字砲、星火飛行時也會追著敵人轉彎。</span></div>
   <div class="setrow"><span class="lb">手勢區</span><div class="seg"><button class="btn small${save.dz!==false?' on':''}" data-act="dz:1">開</button><button class="btn small${save.dz===false?' on':''}" data-act="dz:0">關</button></div>
     <span class="ds">畫面下方的框，用手指或滑鼠畫符號施法。</span></div>
   <div class="row" style="margin-top:12px"><button class="btn gold" data-act="close">完成</button></div></div>`;}
 function openSettings(after){const wasPaused=paused;const go=()=>openModal(settingsHtml(),a=>{
-    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
+    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('aim:')){save.aim=a==='aim:1';persist();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
     else{closeModal();paused=wasPaused;lastTs=performance.now();if(after)after();}});go();}
 /* ================== 新內容公告 ================== */
-const NEWS_VER='2026-12-28b';
+const NEWS_VER='2026-12-28c';
 function showNews(){openModal(`<div class="book news"><h3>新內容</h3><p class="note">最近加進手勢魔法師的東西</p><ul style="padding-left:1.1em;margin:8px 0">
+  <li><span class="tag">新</span><b>自動瞄準</b>：法術會自動鎖定準星附近的敵人，火球、星火飛行時還會追著敵人轉彎。不想要可以在「設定」關掉。</li>
   <li><span class="tag">新</span><b>鏡頭空中畫符</b>：開鏡頭時伸出食指，在空中畫符號，畫完停一下就施法。原本的手勢也照樣能用。</li>
   <li><span class="tag">新</span><b>手勢區</b>：畫面下方多一個框，用手指或滑鼠畫符號就能施法：○火球、Z雷擊、一風刃、／斬擊、V冰牆、∧幹字砲、△隕石，點一下是星火。</li>
   <li><span class="tag">新</span><b>冒險模式</b>：一共 10 站，一路學會新法術；每過一站從 3 個祝福選 1 個，第 5、10 站有大魔王。</li>
@@ -2287,7 +2300,7 @@ makeTextures();buildHands();buildBook();refreshTitle();
 if(save.eco)applyEco();
 showLoading();setTimeout(()=>{try{startMenu();}catch(e){console.error(e);document.body.classList.add('nogl');}setTimeout(hideLoading,350);
   if(save.seen!==NEWS_VER&&!/[?&]test\b/.test(location.search))setTimeout(showNews,1400);},120);
-if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera,renderer,damageFoe,update,AIR,readGlyph};
+if(/[?&]test\b/.test(location.search))window.__wiz={CAM,HS,CAL,get G(){return G;},cast,spawnFoe,camera,renderer,damageFoe,update,AIR,readGlyph,castSpark,save};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{}).catch(()=>{});
 })();
 </script>
