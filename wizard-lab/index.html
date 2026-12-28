@@ -1275,7 +1275,7 @@ function doBlink(){const g=G;if(!g||g.menu||paused||g.state==='over'||g.blinkCd>
   const L=Math.hypot(fx,fz),sy=Math.sin(g.yaw),cy=Math.cos(g.yaw);fx/=L;fz/=L;g.blinkDx=fx*cy-fz*sy;g.blinkDz=-fx*sy-fz*cy;
   g.blinkT=.15;g.iframe=.4;g.blinkCd=1.4*MD().blinkCd;kick(0,5);sfx('wind');ring(v3(g.px,.1,g.pz),1.6,0xf0d58c,.35,true,.08);}
 // 星火：免費、很快的小法彈（點一下畫面／比 YA）
-function castSpark(ndc,sd){const g=G;if(!g||g.menu||paused||g.state==='over'||CAM.cal||g.sparkCd>0)return false;g.sparkCd=.16;
+function castSpark(ndc,sd){ndc=CENTER;const g=G;if(!g||g.menu||paused||g.state==='over'||CAM.cal||g.sparkCd>0)return false;g.sparkCd=.16;
   const aim=aimAt(ndc||CENTER),from=handWorld(sd||'R'),dir=new V3().subVectors(aim.point,from).normalize();
   const o=new T.Group(),core=new T.Mesh(new T.SphereGeometry(.09,10,8),new T.MeshBasicMaterial({color:0xfff6d0}));o.add(core);
   const gl=new T.Sprite(new T.SpriteMaterial({map:TEX.glow,color:0xf0d58c,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));gl.scale.setScalar(.7);o.add(gl);
@@ -1365,8 +1365,8 @@ function glyphHelpHtml(){const D={fire:'畫一個圈',zap:'畫 Z 字閃電（折
 /* ================== 施法 ================== */
 // 從畫面上某一點（-1～1）往場景裡射一條線，回傳打到的位置與目標
 function ASPW(){return Math.min(1.6,Math.max(.6,W/H));}
-// 自動瞄準：準星會自己滑到附近的敵人身上（同一隻敵人會黏住，打倒後換下一隻）
-const AIM_R=.85,LOCK={},SNAP={};
+// 施法時的小範圍輔助：正中央準星附近的敵人
+const AIM_R=.22,LOCK={},SNAP={};
 function foeNdc(e){const v=foeCenter(e).project(camera);return v.z>1||v.z<-1?null:v;}
 function lockFor(ndc,sd){const g=G;if(!g)return null;let best=null,bd=AIM_R*AIM_R;
   const keep=[];if(sd&&LOCK[sd])keep.push(LOCK[sd]);else for(const k in LOCK)if(LOCK[k])keep.push(LOCK[k]);
@@ -1383,9 +1383,9 @@ function aimAt(ndc){
   const targets=G.foes.map(e=>e.g).concat(G.props.map(p=>p.root));
   const hs=ray.intersectObjects(targets,true);
   for(const h of hs){let o=h.object;while(o&&!(o.userData&&o.userData.owner))o=o.parent;if(o&&o.userData.owner.foe)return {point:h.point.clone(),owner:o.userData.owner};
-    if(o&&save.aim===false)return {point:h.point.clone(),owner:o.userData.owner};if(o)break;}
+    if(o&&!aimLevel())return {point:h.point.clone(),owner:o.userData.owner};if(o)break;}
   // 自動瞄準：準星附近（畫面上）最近的敵人
-  if(save.aim!==false){const best=lockFor(ndc,null);if(best)return {point:foeCenter(best).clone(),owner:{foe:best},assist:true};}
+  if(aimLevel()){const best=lockFor(ndc,null);if(best)return {point:foeCenter(best).clone(),owner:{foe:best},assist:true};}
   for(const h of hs){let o=h.object;while(o&&!(o.userData&&o.userData.owner))o=o.parent;if(o)return {point:h.point.clone(),owner:o.userData.owner};}
   const p=new V3();if(ray.ray.intersectPlane(GROUND,p)&&p.distanceTo(camera.position)<60)return {point:p,owner:null};
   return {point:camera.position.clone().addScaledVector(ray.ray.direction,40),owner:null};
@@ -1407,7 +1407,7 @@ function payCast(s){const g=G;g.cds[s.id]=s.cd;if(s.ult){if(!g.practice)g.ult=0;
   const b=document.querySelector(`.sb[data-id="${s.id}"]`);if(b){b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');}selSpell(s.id);markLearned(s.id);
   floatText(camera.position.clone().addScaledVector(camera.getWorldDirection(new V3()),2).add(new V3(0,.55,0)),spellName(s)+'！','#fff',26,.8);}
 function cast(id,ndc,sd,pow=0){
-  const s=SP[id];if(!canCast(s))return false;
+  ndc=CENTER;const s=SP[id];if(!canCast(s))return false;
   const g=G,aim=aimAt(ndc||CENTER),from=handWorld(sd||'R');payCast(s);g.anim[sd||'R']=1;handGlow(sd||'R',SPELL_HEX[id]||0xffffff);bookCast(s);
   if(id==='fire')castFire(from,aim.point,pow);
   else if(id==='zap')castZap(from,aim);
@@ -1524,7 +1524,7 @@ function updateProjs(dt){
   for(let k=g.projs.length-1;k>=0;k--){
     const p=g.projs[k];p.life-=dt;const o=p.obj,prev=o.position.clone();
     if(p.kind==='arrow'){p.v.y-=4*dt;}
-    if((p.kind==='fire'||p.kind==='curse'||p.kind==='spark')&&save.aim!==false){
+    if((p.kind==='fire'||p.kind==='curse'||p.kind==='spark')&&aimLevel()){
       if(p.homing===undefined){p.homing=null;const dir=p.v.clone().normalize();let bd=.94;for(const e of g.foes){if(e.dead)continue;const to=foeCenter(e).sub(o.position),L=to.length();if(L<1)continue;const c=to.divideScalar(L).dot(dir);if(c>bd){bd=c;p.homing=e;}}}
       const e=p.homing;if(e&&!e.dead&&g.foes.includes(e)){const sp=p.v.length(),want=foeCenter(e).sub(o.position).normalize().multiplyScalar(sp);p.v.lerp(want,Math.min(1,dt*(p.kind==='spark'?9:4))).setLength(sp);if(p.target)p.target.copy(foeCenter(e));}}
     o.position.addScaledVector(p.v,dt);
@@ -1705,10 +1705,24 @@ function update(dt){
   for(let k=g.texts.length-1;k>=0;k--){const t=g.texts[k];t.life-=dt;const r_=Math.max(0,t.life/t.max);t.p.y+=1.5*r_*r_*dt;t.p.x+=(t.vx||0)*r_*dt;if(t.life<=0){t.el.remove();g.texts.splice(k,1);}}
   updateView(dt);updateHud();
 }
+// 自動瞄準：視角自己平滑地轉向敵人，把牠帶到正中央的準星上；玩家手動轉視角時會先讓開
+function aimLevel(){const a=save.aim;return a===false||a==='off'?0:a==='soft'?1:2;}
+function autoTurn(g,dt){const lv=aimLevel();if(!lv||g.menu||g.state==='over'||CAM.cal||dt<=0){g.aimFoe=null;return;}
+  if(performance.now()-(g.manualT||0)<750)return;
+  const cone=lv===2?1.05:.5,rate=lv===2?4.2:2,fx=-Math.sin(g.yaw),fz=-Math.cos(g.yaw);
+  const ang=e=>{const c=foeCenter(e),dx=c.x-g.px,dz=c.z-g.pz,L=Math.hypot(dx,dz)||1;return {a:Math.acos(clamp((dx*fx+dz*fz)/L,-1,1)),c,dx,dz,L};};
+  let t=g.aimFoe;if(t&&(t.dead||!g.foes.includes(t)||ang(t).a>cone*1.4))t=null;
+  if(!t){let bd=cone;for(const e of g.foes){if(e.dead)continue;const r=ang(e);if(r.L>45)continue;const sc=r.a+r.L*.004;if(sc<bd){bd=sc;t=e;}}}
+  g.aimFoe=t;if(!t)return;
+  const r=ang(t),yawT=Math.atan2(-r.dx,-r.dz),pitT=clamp(Math.atan2(r.c.y-1.75,r.L),-.45,.3);
+  let dy=yawT-g.yaw;while(dy>Math.PI)dy-=2*Math.PI;while(dy<-Math.PI)dy+=2*Math.PI;
+  const k=1-Math.exp(-dt*(RM.matches?rate*.7:rate));g.yaw+=dy*k;g.pitch+=(pitT-g.pitch)*k;}
 function updateView(dt){
   const g=G;
+  if(keys.ArrowLeft||keys.KeyQ||keys.ArrowRight||keys.KeyE||keys.ArrowUp||keys.ArrowDown)g.manualT=performance.now();
   if(keys.ArrowLeft||keys.KeyQ)g.yaw+=dt*1.8;if(keys.ArrowRight||keys.KeyE)g.yaw-=dt*1.8;
   if(keys.ArrowUp)g.pitch+=dt*.8;if(keys.ArrowDown)g.pitch-=dt*.8;
+  autoTurn(g,dt);
   g.pitch=clamp(g.pitch,-.45,.3);
   camera.position.set(g.px,1.75+Math.sin(g.clock*9)*.025*Math.min(1,Math.hypot(g.mvx,g.mvz)/4),g.pz);camera.rotation.set(g.pitch,g.yaw,0);
   if(g.shake>0){const sk=g.shake*(RM.matches?.25:1);camera.position.x+=rand(-sk,sk)*.5;camera.position.y+=rand(-sk,sk)*.5;}
@@ -2009,13 +2023,10 @@ function warmShaders(scene){
 /* ================== 準星：螢幕上的瞄準環＋地上的落點標記 ================== */
 function aimers(){
   const out=[];
-  if(CAM.on){if(CAM.cal)return out;const now=performance.now();
-    ['R','L'].forEach(sd=>{const Hs=HS[sd];if(Hs.pose==='none'||!Hs.last||now-Hs.last.t>400)return;
-      const p=(Hs.pose==='gun'||Hs.pose==='point')&&Hs.tip?Hs.tip:Hs.pinch&&Hs.pinchP?Hs.pinchP:{x:Hs.x,y:Hs.y};
-      out.push({sd,x:p.x*W,y:p.y*H,col:sd==='R'?'#f0d58c':'#f3e9d2',hex:sd==='R'?0xf0d58c:0xf3e9d2});});}
-  else if(!IS_TOUCH&&mouseAim)out.push({sd:'R',x:mouseAim.x,y:mouseAim.y,col:'#f3e9d2',hex:0xf3e9d2});
-  else out.push({sd:'R',x:W/2,y:H/2,col:'#f3e9d2',hex:0xf3e9d2});
-  return out.map(snapAim);
+  // 準星固定在畫面正中央（像第一人稱射擊遊戲），要瞄準就轉視角
+  if(CAM.on&&CAM.cal)return out;
+  out.push({sd:'R',x:W/2,y:H/2,col:'#f3e9d2',hex:0xf3e9d2});
+  return out;
 }
 function marker(i){const g=G;g.markers=g.markers||[];if(!g.markers[i]){const m=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:TEX.reticle,transparent:true,depthWrite:false,opacity:.8}));
   m.rotation.x=-Math.PI/2;m.renderOrder=7;m.userData.noShadow=1;g.scene.add(m);g.markers[i]=m;}return g.markers[i];}
@@ -2167,18 +2178,18 @@ function settingsHtml(){const f=save.fps||0;return `<div class="book"><h3>設定
     <span class="ds">開啟後關掉影子與發光效果，並鎖定每秒 30 格。玩法完全一樣。</span></div>
   <div class="setrow"><span class="lb">電影感畫面</span><div class="seg"><button class="btn small${save.cine!==false?' on':''}" data-act="cine:1">開</button><button class="btn small${save.cine===false?' on':''}" data-act="cine:0">關</button></div>
     <span class="ds">更強的夕陽主光、手機上的腳下陰影、調色與暗角、夕陽光束、空中金色微塵。關掉可以對比前後差別。</span></div>
-  <div class="setrow"><span class="lb">自動瞄準</span><div class="seg"><button class="btn small${save.aim!==false?' on':''}" data-act="aim:1">開</button><button class="btn small${save.aim===false?' on':''}" data-act="aim:0">關</button></div>
-    <span class="ds">準星會自己滑到附近的敵人身上並鎖住，打倒後換下一隻；火球、幹字砲、星火飛行時也會追著敵人。</span></div>
+  <div class="setrow"><span class="lb">自動瞄準</span><div class="seg"><button class="btn small${aimLevel()===2?' on':''}" data-act="aim:strong">強</button><button class="btn small${aimLevel()===1?' on':''}" data-act="aim:soft">輕</button><button class="btn small${aimLevel()===0?' on':''}" data-act="aim:off">關</button></div>
+    <span class="ds">準星固定在畫面正中央，視角會自己慢慢轉向附近的敵人，打倒後轉向下一隻；你自己轉視角時會先讓開。「輕」只轉向前方附近的敵人、轉得比較慢。</span></div>
   <div class="setrow"><span class="lb">手勢區</span><div class="seg"><button class="btn small${save.dz!==false?' on':''}" data-act="dz:1">開</button><button class="btn small${save.dz===false?' on':''}" data-act="dz:0">關</button></div>
     <span class="ds">畫面下方的框，用手指或滑鼠畫符號施法。</span></div>
   <div class="row" style="margin-top:12px"><button class="btn gold" data-act="close">完成</button></div></div>`;}
 function openSettings(after){const wasPaused=paused;const go=()=>openModal(settingsHtml(),a=>{
-    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('cine:')){save.cine=a==='cine:1';persist();cineFromSave();go();}else if(a.startsWith('aim:')){save.aim=a==='aim:1';persist();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
+    if(a.startsWith('fps:')){save.fps=+a.slice(4);persist();go();}else if(a.startsWith('eco:')){save.eco=a==='eco:1';persist();applyEco();go();}else if(a.startsWith('cine:')){save.cine=a==='cine:1';persist();cineFromSave();go();}else if(a.startsWith('aim:')){save.aim=a.slice(4);persist();go();}else if(a.startsWith('dz:')){save.dz=a==='dz:1';persist();advInputsVisible();go();}
     else{closeModal();paused=wasPaused;lastTs=performance.now();if(after)after();}});go();}
 /* ================== 新內容公告 ================== */
 const NEWS_VER='2026-12-28c';
 function showNews(){openModal(`<div class="book news"><h3>新內容</h3><p class="note">最近加進手勢魔法師的東西</p><ul style="padding-left:1.1em;margin:8px 0">
-  <li><span class="tag">新</span><b>自動瞄準</b>：準星會自己滑到附近的敵人身上鎖住（變金色），打倒後自動換下一隻；火球、星火飛行時還會追著敵人。不想要可以在「設定」關掉。</li>
+  <li><span class="tag">新</span><b>自動瞄準</b>：準星固定在畫面正中央，視角會自己轉向附近的敵人，打倒後轉向下一隻；可在設定選強、輕或關。不想要可以在「設定」關掉。</li>
   <li><span class="tag">新</span><b>鏡頭空中畫符</b>：開鏡頭時伸出食指，在空中畫符號，畫完停一下就施法。原本的手勢也照樣能用。</li>
   <li><span class="tag">新</span><b>手勢區</b>：畫面下方多一個框，用手指或滑鼠畫符號就能施法：○火球、Z雷擊、一風刃、／斬擊、V冰牆、∧幹字砲、△隕石，點一下是星火。</li>
   <li><span class="tag">新</span><b>冒險模式</b>：一共 10 站，一路學會新法術；每過一站從 3 個祝福選 1 個，第 5、10 站有大魔王。</li>
@@ -2249,7 +2260,7 @@ function startGame(practice,focus,mode){
   if(practice){G.state='practice';[[-4,-9],[0,-12],[4,-9],[-2,-17],[2.5,-20]].forEach(([x,z])=>spawnFoe('dummy',x,z));if(G.focus){const fs=SP[G.focus];banner(`練習：${spellName(fs)}`,fs.gest.split('。')[0]);setTimeout(()=>{if(G&&G.focus===fs.id)selSpell(fs.id,2500);},400);}else banner('練習場','魔力無限，慢慢試每個法術');}
   else if(G.mode==='adv'){G.stage=1;startStage();if(!IS_TOUCH)setTimeout(()=>toast('WASD 移動・Shift 閃步・按住空白鍵 護盾・點一下 星火'),900);else setTimeout(()=>toast('左下搖桿移動・右下閃步／護盾・點畫面 星火'),900);}
   else startWave();
-  if(!CAM.on&&!IS_TOUCH)setTimeout(()=>toast('沒開鏡頭也能玩：點一下＝火球、按住左鍵劃一下＝斬擊、右鍵拖曳轉視角、數字鍵 1～7'),800);
+  if(!CAM.on&&!IS_TOUCH)setTimeout(()=>toast('沒開鏡頭也能玩：先點一下畫面，之後滑鼠移動＝轉視角，準星在正中央；點一下＝星火、按住＝火球、按住劃一下＝斬擊、數字鍵 1～7'),800);
   cancelAnimationFrame(raf);lastTs=performance.now();raf=requestAnimationFrame(loop);
 }
 function gameOver(){
@@ -2290,26 +2301,36 @@ function toastOnce(msg){const tt=document.querySelector('.toast');if(toastLast==
 
 /* ================== 輸入（沒有鏡頭時） ================== */
 const keys={};let mouseAim=null,drag=null;
-function mouseAimNdc(){return mouseAim&&!IS_TOUCH?new T.Vector2(mouseAim.x/W*2-1,-(mouseAim.y/H*2-1)):CENTER;}
+function mouseAimNdc(){return CENTER;}
 const stage=$('#stage');
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault();},{passive:false});
 {let lastEnd=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lastEnd<350&&!e.target.closest('.modal'))e.preventDefault();lastEnd=n;},{passive:false});}
 document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+const LOCKED=()=>document.pointerLockElement===stage;
+document.addEventListener('pointerlockchange',()=>{if(!LOCKED()&&G&&!G.menu&&!paused&&G.state!=='over'&&G.wasLocked)pauseGame();if(G)G.wasLocked=LOCKED();});
 stage.addEventListener('pointerdown',e=>{
   if(e.target.closest('.sb')||e.target.closest('#calib'))return;ensureAudio();if(!G||G.menu||paused)return;
+  if(e.pointerType==='mouse'&&!LOCKED()&&stage.requestPointerLock&&e.button===0&&!G.noLock){try{const pr=stage.requestPointerLock();if(pr&&pr.catch)pr.catch(()=>{G.noLock=true;});}catch(_){G.noLock=true;}
+    toastOnce('滑鼠移動＝轉視角・點一下＝星火・按住＝蓄力火球・按住劃一下＝斬擊・Esc 放開滑鼠');return;}
   const r=stage.getBoundingClientRect(),now=performance.now();
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:now,px:e.clientX-r.left,py:e.clientY-r.top,cx:e.clientX-r.left,cy:e.clientY-r.top,btn:e.button,
     slash:e.pointerType==='mouse'?e.button===0:now-G.slashArm<4000};
   try{stage.setPointerCapture(e.pointerId);}catch(_){}
 });
 stage.addEventListener('pointermove',e=>{
-  const r=stage.getBoundingClientRect();if(e.pointerType==='mouse'){if(!mouseAim)$('#xh').hidden=true;mouseAim={x:e.clientX-r.left,y:e.clientY-r.top};}
+  const r=stage.getBoundingClientRect();
+  if(LOCKED()&&G&&!G.menu&&!paused){const mx=e.movementX||0,my=e.movementY||0;
+    if(drag&&drag.id===e.pointerId){drag.tx=(drag.tx||0)+mx;drag.ty=(drag.ty||0)+my;const L=Math.hypot(drag.tx,drag.ty);if(!drag.moved&&L>10){drag.moved=true;drag.holdT=performance.now()-drag.t;}
+      if(drag.slash&&!drag.slashed&&L>70){drag.slashed=true;G.slashVec={x:drag.tx,y:drag.ty};G.slashPow=clamp(((drag.holdT||0)-150)/1000,0,1);cast('slash',CENTER,'R');}
+      if(!drag.slash){G.yaw-=mx*.0025;G.pitch-=my*.0025;G.manualT=performance.now();}}
+    else if(mx||my){G.yaw-=mx*.0025;G.pitch-=my*.0025;G.manualT=performance.now();}
+    return;}
   if(drag&&drag.id===e.pointerId&&G){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.cx=e.clientX-r.left;drag.cy=e.clientY-r.top;
     const tx=e.clientX-drag.sx,ty=e.clientY-drag.sy,L=Math.hypot(tx,ty);if(!drag.moved&&L>10){drag.moved=true;drag.holdT=performance.now()-drag.t;}
     if(drag.slash){if(!drag.slashed&&L>Math.min(110,Math.max(60,W*.07))){drag.slashed=true;G.slashArm=0;updateArm();G.slashVec={x:tx,y:ty};G.slashPow=clamp(((drag.holdT||0)-150)/1000,0,1);
         cast('slash',new T.Vector2(((drag.px+drag.cx)/2)/W*2-1,-(((drag.py+drag.cy)/2)/H*2-1)),'R');}}
-    else if(L>10){G.yaw-=dx*.004;G.pitch-=dy*.004;}}
+    else if(L>10){G.yaw-=dx*.004;G.pitch-=dy*.004;G.manualT=performance.now();}}
 });
 stage.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;
